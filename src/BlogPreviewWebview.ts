@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import * as path from "path";
 import * as fs from "fs";
 import { createHash, randomBytes } from "crypto";
+import { isDeepStrictEqual } from "util";
 import * as YAML from "yaml";
 const hljs = require("highlight.js/lib/core");
 const bash = require("highlight.js/lib/languages/bash");
@@ -538,7 +539,7 @@ class BlogView{
 
     parseMarkdownWithFrontMatter(content: string): ParsedFrontMatter {
         const normalizedContent = content.startsWith("\uFEFF") ? content.slice(1) : content;
-        const match = normalizedContent.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+        const match = normalizedContent.match(/^---[ \t]*\r?\n((?:[\s\S]*?\r?\n)?)---[ \t]*(?:\r?\n|$)/);
         if (!match) {
             return {
                 frontMatter: {},
@@ -576,6 +577,81 @@ class BlogView{
             return body;
         }
         return `---\n${yamlBody}\n---\n\n${body}`;
+    }
+
+    prepareFrontMatterForWrite(content: string, mappingPaths: string[][]) {
+        const bom = content.startsWith("\uFEFF") ? "\uFEFF" : "";
+        const text = bom ? content.slice(1) : content;
+        const opening = /^---[ \t]*(?:\r?\n|$)/.test(text);
+        const match = text.match(/^---[ \t]*\r?\n((?:[\s\S]*?\r?\n)?)---[ \t]*(\r?\n|$)/);
+        if (opening && !match) {
+            throw new Error("front matter 缺少结束分隔符，未修改文档");
+        }
+        const document = YAML.parseDocument(match ? match[1] : "");
+        if (document.errors.length) {
+            throw new Error(`front matter 格式无效：${document.errors[0].message}`);
+        }
+        if (document.contents && !YAML.isMap(document.contents)) {
+            throw new Error("front matter 必须是 YAML 映射，未修改文档");
+        }
+        for (const path of mappingPaths) {
+            for (let i = 1; i <= path.length; i++) {
+                const currentPath = path.slice(0, i);
+                if (document.hasIn(currentPath)) {
+                    const node = document.getIn(currentPath, true);
+                    if (!YAML.isMap(node) || node.anchor) {
+                        throw new Error(`front matter 中 ${currentPath.join(".")} 不是可安全修改的普通映射，未修改文档`);
+                    }
+                }
+            }
+        }
+        return { bom, text, match, document };
+    }
+
+    updateMarkdownFrontMatter(content: string, frontMatter: Record<string, unknown>): string {
+        const prepared = this.prepareFrontMatterForWrite(content, [["mdbp"]]);
+        const { document, match, text, bom } = prepared;
+        const original = this.toRecord(document.toJS());
+        const updateMapping = (previous: Record<string, unknown>, next: Record<string, unknown>, path: string[]) => {
+            for (const key of Object.keys(previous)) {
+                if (!(key in next)) {
+                    const node = document.getIn([...path, key], true);
+                    if (YAML.isAlias(node) || (YAML.isNode(node) && "anchor" in node && node.anchor)) {
+                        throw new Error(`front matter 中 ${[...path, key].join(".")} 使用了锚点或引用，未修改文档`);
+                    }
+                    document.deleteIn([...path, key]);
+                }
+            }
+            for (const [key, value] of Object.entries(next)) {
+                const nodePath = [...path, key];
+                const oldValue = previous[key];
+                if (isDeepStrictEqual(oldValue, value)) {
+                    continue;
+                }
+                const node = document.getIn(nodePath, true);
+                if (YAML.isAlias(node) || (YAML.isNode(node) && "anchor" in node && node.anchor)) {
+                    throw new Error(`front matter 中 ${nodePath.join(".")} 使用了锚点或引用，未修改文档`);
+                }
+                if (value && typeof value === "object" && !Array.isArray(value) &&
+                    oldValue && typeof oldValue === "object" && !Array.isArray(oldValue)) {
+                    if (!YAML.isMap(node)) {
+                        throw new Error(`front matter 中 ${nodePath.join(".")} 不是普通映射，未修改文档`);
+                    }
+                    updateMapping(this.toRecord(oldValue), this.toRecord(value), nodePath);
+                } else {
+                    document.setIn(nodePath, value);
+                }
+            }
+        };
+        updateMapping(this.toRecord(original.mdbp), this.toRecord(frontMatter.mdbp), ["mdbp"]);
+        const newline = match?.[0].includes("\r\n") || (!match && text.includes("\r\n")) ? "\r\n" : "\n";
+        const yamlText = document.toString().replace(/\n/g, newline);
+        if (match) {
+            const openingLine = match[0].slice(0, match[0].indexOf("\n") + 1);
+            const closingLine = match[0].slice(openingLine.length + match[1].length);
+            return `${bom}${openingLine}${yamlText}${closingLine}${text.slice(match[0].length)}`;
+        }
+        return `${bom}---${newline}${yamlText}---${newline}${newline}${text}`;
     }
 
     getImageHostData(frontMatter: Record<string, unknown>, hostId: string): {
@@ -1133,6 +1209,10 @@ class BlogView{
         let success = false;
         try {
             const originalContent = previewDocument.getText();
+            this.prepareFrontMatterForWrite(originalContent, [
+                ["mdbp", "imageHosts", activeHostId, "images"],
+                ["mdbp", "imageHosts", activeHostId, "svgConversions"]
+            ]);
             const parsed = this.parseMarkdownWithFrontMatter(originalContent);
             const imageHostData = this.getImageHostData(parsed.frontMatter, activeHostId);
             const localImageKeys = this.extractLocalImageKeysFromMarkdown(parsed.body);
@@ -1231,15 +1311,19 @@ class BlogView{
                 return;
             }
 
-            const nextFrontMatter = this.applyUploadedMappingsToFrontMatter(
-                parsed.frontMatter,
-                activeHostId,
-                uploadedNow,
-                coverPath ? this.normalizeLocalKey(coverPath) : ""
-            );
-            const nextContent = this.buildMarkdownWithFrontMatter(nextFrontMatter, parsed.body);
-
-            await this.replaceDocumentContent(previewDocument, nextContent);
+            try {
+                const nextFrontMatter = this.applyUploadedMappingsToFrontMatter(
+                    parsed.frontMatter,
+                    activeHostId,
+                    uploadedNow,
+                    coverPath ? this.normalizeLocalKey(coverPath) : ""
+                );
+                const nextContent = this.updateMarkdownFrontMatter(originalContent, nextFrontMatter);
+                await this.replaceDocumentContent(previewDocument, nextContent, originalContent);
+            } catch (error) {
+                const message = error instanceof Error ? error.message : "未知错误";
+                throw new Error(`图片已上传到图床，但无法记录映射：${message}`);
+            }
             this.persistSelectedImageHost(activeHostId);
             this.updatePreview();
 
@@ -1281,7 +1365,9 @@ class BlogView{
         this.view.webview.postMessage({ command: "wxDraftUploading", data: true });
 
         try {
-            const parsed = this.parseMarkdownWithFrontMatter(previewDocument.getText());
+            const originalContent = previewDocument.getText();
+            this.prepareFrontMatterForWrite(originalContent, [["mdbp"]]);
+            const parsed = this.parseMarkdownWithFrontMatter(originalContent);
             if (typeof parsed.frontMatter.cover === "string" && this.isSvgPath(parsed.frontMatter.cover)) {
                 throw new Error("不支持 SVG 作为封面，请选择其他格式的封面图片");
             }
@@ -1296,9 +1382,14 @@ class BlogView{
             }
 
             const nextDraftMediaId = await this.addWxDraft(settings.apiUrl, settings.token, article);
-            const nextFrontMatter = this.setWxDraftMediaId(parsed.frontMatter, nextDraftMediaId);
-            const nextContent = this.buildMarkdownWithFrontMatter(nextFrontMatter, parsed.body);
-            await this.replaceDocumentContent(previewDocument, nextContent);
+            try {
+                const nextFrontMatter = this.setWxDraftMediaId(parsed.frontMatter, nextDraftMediaId);
+                const nextContent = this.updateMarkdownFrontMatter(originalContent, nextFrontMatter);
+                await this.replaceDocumentContent(previewDocument, nextContent, originalContent);
+            } catch (error) {
+                const message = error instanceof Error ? error.message : "未知错误";
+                throw new Error(`草稿已创建（media_id: ${nextDraftMediaId}），但无法记录到文档：${message}。请勿重复上传，请手动保存该 media_id`);
+            }
             this.updatePreview();
             this.showMessage("微信草稿上传成功", "success");
         } catch (error) {
@@ -1676,11 +1767,16 @@ class BlogView{
         return nextFrontMatter;
     }
 
-    async replaceDocumentContent(document: vscode.TextDocument, content: string) {
+    async replaceDocumentContent(document: vscode.TextDocument, content: string, expectedContent: string) {
+        if (document.getText() !== expectedContent) {
+            throw new Error("文档在操作期间已修改，未写入结果");
+        }
         const fullRange = new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length));
         const edit = new vscode.WorkspaceEdit();
         edit.replace(document.uri, fullRange, content);
-        await vscode.workspace.applyEdit(edit);
+        if (!await vscode.workspace.applyEdit(edit)) {
+            throw new Error("编辑器拒绝写入文档");
+        }
     }
 
     highlightCodeBlocksInHtml(html: string): string {

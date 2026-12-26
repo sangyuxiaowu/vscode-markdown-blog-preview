@@ -4,6 +4,14 @@ All notable changes to the "markdown-blog-preview" extension will be documented 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [1.8.0] - 2026-12-26
+
+- 新增图床令牌安全存储，兼容已有明文配置
+- 写入文章元数据时保留 YAML 注释，并防止覆盖操作期间的编辑
+- 修复引用式图片和带括号路径的识别
+- 优化预览刷新和资源释放，增加 Webview 内容安全策略
+- 升级基础依赖，并迁移至 Bun 包管理
+
 ## [1.7.1] - 2026-12-26
 
 - 预览设置栏改用 VS Code 公开的主题颜色，继续跟随明暗和高对比度主题

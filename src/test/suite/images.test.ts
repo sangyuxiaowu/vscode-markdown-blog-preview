@@ -43,8 +43,8 @@ suite("Markdown image recognition", () => {
                 getText: () => '![a][ref]\n\n[ref]: images/a(b).png\n\n<img src="a&amp;b.png">'
             }),
             getImageHostData: () => ({ images: {
-                "images/a(b).png": { imageUrl: "https://example.com/a.png?x=1&y=2" },
-                "a&b.png": { imageUrl: "https://example.com/b.png" }
+                ["images/a(b).png"]: { imageUrl: "https://example.com/a.png?x=1&y=2" },
+                ["a&b.png"]: { imageUrl: "https://example.com/b.png" }
             } }),
             pushThemeConfigs: () => {},
             pushImageHostState: () => {},

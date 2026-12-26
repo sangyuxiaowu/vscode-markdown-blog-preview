@@ -88,10 +88,10 @@
         postCommand("selectWatermarkStyle", state.selectedWatermarkStyleId);
     });
 
-    refs.inlineSvgCheckbox.addEventListener("change", () => {
-        state.inlineSvg = refs.inlineSvgCheckbox.checked;
+    refs.svgImageModeSelect.addEventListener("change", () => {
+        state.svgImageMode = refs.svgImageModeSelect.value;
         app.updateWebviewState();
-        postCommand("setInlineSvg", state.inlineSvg);
+        postCommand("setSvgImageMode", state.svgImageMode);
     });
 
     refs.uploadImagesButton.addEventListener("click", () => {
@@ -110,6 +110,21 @@
             return;
         }
 
+        if (state.svgImageMode === "inline" &&
+            /<img\b[^>]*\bdata-mdbp-inline-svg(?:\s|=|>)/i.test(state.latestRenderedInlineHtml)) {
+            postCommand("msg", {
+                type: "warning",
+                message: "存在内嵌失败的 SVG，无法上传草稿；请检查文件或选择转换后上传。"
+            });
+            return;
+        }
+        if (state.svgImageMode === "inline" &&
+            /<svg\b[^>]*\bdata-mdbp-inline-svg(?:\s|=|>)/i.test(state.latestRenderedInlineHtml)) {
+            postCommand("msg", {
+                type: "warning",
+                message: "公众号可能过滤内嵌 SVG 的样式或箭头，建议选择“转 PNG 后上传”。"
+            });
+        }
         state.pendingWxDraftPublish = true;
         postCommand("uploadImages", {
             hostId: state.selectedImageHostId,
@@ -204,6 +219,9 @@
             }
             case "uploading": {
                 const uploading = Boolean(message.data);
+                state.isImageUploading = uploading;
+                refs.svgImageModeSelect.disabled = uploading;
+                app.syncWxDraftButton();
                 if (uploading) {
                     app.setUploadButtonEnabled(false);
                 } else if (state.isImageHostEnabled && state.selectedImageHostId) {
@@ -220,6 +238,21 @@
                 }
                 break;
             }
+            case "rasterizeSvg": {
+                const { requestId, source, format } = message.data || {};
+                if (typeof requestId !== "string" || typeof source !== "string") {
+                    console.warn("收到无效的 SVG 转换请求");
+                    break;
+                }
+                void app.svgImages.rasterizeSvg(source, format).then(
+                    (base64) => postCommand("svgRasterized", { requestId, base64 }),
+                    (error) => postCommand("svgRasterized", {
+                        requestId,
+                        error: error instanceof Error ? error.message : String(error)
+                    })
+                );
+                break;
+            }
             case "wxDraftUploading": {
                 app.setWxDraftUploading(Boolean(message.data));
                 break;
@@ -231,6 +264,6 @@
     app.render.applyTheme("default");
     updateAccentControls({ mode: state.accentColorMode, customColor: state.customAccentColor });
     app.syncSettingsHeight();
-    refs.inlineSvgCheckbox.checked = state.inlineSvg;
-    postCommand("setInlineSvg", state.inlineSvg);
+    refs.svgImageModeSelect.value = state.svgImageMode;
+    postCommand("setSvgImageMode", state.svgImageMode);
 })();

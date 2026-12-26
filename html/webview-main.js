@@ -15,7 +15,7 @@
         imageHostRow: document.getElementById("image-host-row"),
         imageHostSelect: document.getElementById("image-host"),
         watermarkStyleSelect: document.getElementById("watermark-style"),
-        inlineSvgCheckbox: document.getElementById("inline-svg"),
+        svgImageModeSelect: document.getElementById("svg-image-mode"),
         uploadImagesButton: document.getElementById("upload-images"),
         uploadWxDraftButton: document.getElementById("upload-wx-draft"),
         linkReferenceCheckbox: document.getElementById("convert-links-to-references"),
@@ -42,8 +42,11 @@
         currentWatermarkStyles: [],
         selectedImageHostId: initialState.selectedImageHostId || "",
         selectedWatermarkStyleId: initialState.selectedWatermarkStyleId || "",
-        inlineSvg: initialState.inlineSvg === true,
+        svgImageMode: ["upload", "inline", "png", "jpg"].includes(initialState.svgImageMode)
+            ? initialState.svgImageMode
+            : (initialState.inlineSvg === true ? "inline" : "upload"),
         isImageHostEnabled: false,
+        isImageUploading: false,
         isWxDraftUploading: false,
         pendingWxDraftPublish: false,
         linkReferenceOverrides: initialState.linkReferenceOverrides && typeof initialState.linkReferenceOverrides === "object"
@@ -76,7 +79,7 @@
         vscode.setState({
             selectedImageHostId: state.selectedImageHostId,
             selectedWatermarkStyleId: state.selectedWatermarkStyleId,
-            inlineSvg: state.inlineSvg,
+            svgImageMode: state.svgImageMode,
             linkReferenceOverrides: state.linkReferenceOverrides,
             wechatAdaptationOverrides: state.wechatAdaptationOverrides
         });
@@ -145,7 +148,8 @@
     function syncWxDraftButton() {
         const visible = isWechatTheme(state.selectedThemeId);
         refs.uploadWxDraftButton.style.display = visible ? "inline-flex" : "none";
-        setWxDraftButtonEnabled(visible && state.isImageHostEnabled && Boolean(state.selectedImageHostId) && !state.isWxDraftUploading);
+        setWxDraftButtonEnabled(visible && state.isImageHostEnabled && Boolean(state.selectedImageHostId) &&
+            !state.isWxDraftUploading && !state.isImageUploading);
     }
 
     function setWxDraftUploading(uploading) {

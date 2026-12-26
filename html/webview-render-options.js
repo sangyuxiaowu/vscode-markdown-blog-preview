@@ -75,7 +75,7 @@
     // 设置图床相关控件状态，并同步当前选中的图床配置
     function setImageHostOptions(enabled, hosts, nextSelectedHostId) {
         app.state.isImageHostEnabled = Boolean(enabled);
-        app.refs.imageHostRow.style.display = app.state.isImageHostEnabled ? "flex" : "none";
+        app.refs.imageHostRow.style.display = app.state.isImageHostEnabled ? "contents" : "none";
         app.syncSettingsHeight();
 
         const hostItems = Array.isArray(hosts) ? hosts : [];

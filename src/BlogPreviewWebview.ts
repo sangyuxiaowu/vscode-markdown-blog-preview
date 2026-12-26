@@ -59,8 +59,24 @@ interface AccentColorSettings {
     customColor: string;
 }
 
+type SvgImageMode = "upload" | "inline" | "png" | "jpg";
+type SvgRasterFormat = "png" | "jpg";
+
+interface SvgConversionInfo {
+    format: SvgRasterFormat;
+    sourceHash: string;
+}
+
 interface UploadedImageInfo {
     imageUrl: string;
+    svgConversion?: SvgConversionInfo;
+}
+
+interface PendingSvgConversion {
+    format: SvgRasterFormat;
+    timer: ReturnType<typeof setTimeout>;
+    resolve: (bytes: Buffer) => void;
+    reject: (error: Error) => void;
 }
 
 interface ParsedFrontMatter {
@@ -147,8 +163,9 @@ class BlogView{
     selectedImageHostId: string = "";
     selectedWatermarkStyleId: string = "";
     accentColorSettings: AccentColorSettings = { mode: "default", customColor: "#1d4e89" };
-    inlineSvg: boolean = false;
-    inlineSvgReadErrors: Set<string> = new Set();
+    svgImageMode: SvgImageMode = "upload";
+    svgReadErrors: Set<string> = new Set();
+    pendingSvgConversions: Map<string, PendingSvgConversion> = new Map();
     availableImageHosts: ImageHostInfo[] = [];
     availableWatermarkStyles: WatermarkStyleInfo[] = [];
 
@@ -233,6 +250,11 @@ class BlogView{
         this.view.onDidDispose(
             () => {
                 this.isDisposed = true;
+                for (const pending of this.pendingSvgConversions.values()) {
+                    clearTimeout(pending.timer);
+                    pending.reject(new Error("预览已关闭，无法转换 SVG"));
+                }
+                this.pendingSvgConversions.clear();
             },
             null,
             this.context.subscriptions
@@ -324,18 +346,19 @@ class BlogView{
                     }
 
                     const normalizedSrc = this.normalizeLocalKey(srcValue);
-                    if (this.inlineSvg && this.isSvgPath(normalizedSrc)) {
+                    const isSvg = this.isSvgPath(normalizedSrc);
+                    if (this.svgImageMode === "inline" && isSvg) {
                         const svgUri = this.resolveLocalImagePath(srcValue, previewDocument.fileName);
                         if (!svgUri) {
                             continue;
                         }
                         try {
                             const encoded = fs.readFileSync(svgUri.fsPath).toString("base64");
-                            this.inlineSvgReadErrors.delete(svgUri.fsPath);
+                            this.svgReadErrors.delete(svgUri.fsPath);
                             data = data.replace(imgArr[i], imgArr[i].replace(src[0], `data-mdbp-inline-svg="${encoded}"`));
                         } catch (error) {
-                            if (!this.inlineSvgReadErrors.has(svgUri.fsPath)) {
-                                this.inlineSvgReadErrors.add(svgUri.fsPath);
+                            if (!this.svgReadErrors.has(svgUri.fsPath)) {
+                                this.svgReadErrors.add(svgUri.fsPath);
                                 const detail = error instanceof Error ? error.message : String(error);
                                 vscode.window.showWarningMessage(`SVG 内嵌失败（${srcValue}）：${detail}`);
                             }
@@ -343,8 +366,28 @@ class BlogView{
                         continue;
                     }
                     const hostedInfo = imageHostData.images[normalizedSrc];
-
-                    if (hostedInfo?.imageUrl) {
+                    let useHostedImage = Boolean(hostedInfo?.imageUrl);
+                    if (isSvg && hostedInfo) {
+                        let sourceHash: string | undefined;
+                        if ((this.svgImageMode === "png" || this.svgImageMode === "jpg") &&
+                            hostedInfo.svgConversion?.format === this.svgImageMode) {
+                            const svgUri = this.resolveLocalImagePath(srcValue, previewDocument.fileName);
+                            if (svgUri) {
+                                try {
+                                    sourceHash = createHash("sha256").update(fs.readFileSync(svgUri.fsPath)).digest("hex");
+                                    this.svgReadErrors.delete(svgUri.fsPath);
+                                } catch (error) {
+                                    if (!this.svgReadErrors.has(svgUri.fsPath)) {
+                                        this.svgReadErrors.add(svgUri.fsPath);
+                                        const detail = error instanceof Error ? error.message : String(error);
+                                        vscode.window.showWarningMessage(`读取 SVG 失败（${srcValue}）：${detail}`);
+                                    }
+                                }
+                            }
+                        }
+                        useHostedImage = this.isSvgMappingCurrent(hostedInfo, this.svgImageMode, sourceHash);
+                    }
+                    if (useHostedImage && hostedInfo) {
                         const replacedHostedTag = imgArr[i].replace(src[1], hostedInfo.imageUrl);
                         data = data.replace(imgArr[i], replacedHostedTag);
                         continue;
@@ -554,6 +597,11 @@ class BlogView{
         const hostData = this.toRecord(imageHosts[hostId]);
 
         const imagesRaw = this.toRecord(hostData.images);
+        const svgConversions = new Map(
+            Object.entries(this.toRecord(hostData.svgConversions)).map(([localPath, value]) => [
+                this.normalizeLocalKey(localPath), this.toRecord(value)
+            ])
+        );
         const images: Record<string, UploadedImageInfo> = {};
         Object.entries(imagesRaw).forEach(([localPath, value]) => {
             const normalized = this.normalizeLocalKey(localPath);
@@ -562,9 +610,13 @@ class BlogView{
                 return;
             }
 
-            images[normalized] = {
-                imageUrl
-            };
+            const image: UploadedImageInfo = { imageUrl };
+            const conversion = svgConversions.get(normalized);
+            if ((conversion?.format === "png" || conversion?.format === "jpg") &&
+                typeof conversion.sourceHash === "string" && /^[0-9a-f]{64}$/.test(conversion.sourceHash)) {
+                image.svgConversion = { format: conversion.format, sourceHash: conversion.sourceHash };
+            }
+            images[normalized] = image;
         });
 
         const coverRef = typeof hostData.coverRef === "string" ? this.normalizeLocalKey(hostData.coverRef) : undefined;
@@ -913,10 +965,24 @@ class BlogView{
                 }
                 break;
             case "setInlineSvg":
-                if (typeof message.data === "boolean" && this.inlineSvg !== message.data) {
-                    this.inlineSvg = message.data;
+                if (typeof message.data === "boolean") {
+                    const mode = message.data ? "inline" : "upload";
+                    if (this.svgImageMode !== mode) {
+                        this.svgImageMode = mode;
+                        this.updatePreview();
+                    }
+                }
+                break;
+            case "setSvgImageMode":
+                if (message.data !== "upload" && message.data !== "inline" && message.data !== "png" && message.data !== "jpg") {
+                    console.warn("收到无效的 SVG 处理方式");
+                } else if (this.svgImageMode !== message.data) {
+                    this.svgImageMode = message.data;
                     this.updatePreview();
                 }
+                break;
+            case "svgRasterized":
+                this.completeSvgConversion(this.toRecord(message.data));
                 break;
             case "selectAccentColor": {
                 const settings = this.parseAccentColorSettings(message.data);
@@ -979,8 +1045,71 @@ class BlogView{
         this.pushImageHostState();
     }
 
+    async rasterizeSvg(source: Buffer, format: SvgRasterFormat): Promise<Buffer> {
+        if (source.length === 0 || source.length > 16 * 1024 * 1024) {
+            throw new Error("SVG 文件为空或超过 16 MB");
+        }
+        const requestId = randomBytes(16).toString("hex");
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+                this.pendingSvgConversions.delete(requestId);
+                reject(new Error("SVG 转换超时"));
+            }, 30000);
+            this.pendingSvgConversions.set(requestId, { format, timer, resolve, reject });
+            const fail = (error: unknown) => {
+                const pending = this.pendingSvgConversions.get(requestId);
+                if (pending) {
+                    clearTimeout(pending.timer);
+                    this.pendingSvgConversions.delete(requestId);
+                    pending.reject(error instanceof Error ? error : new Error(String(error)));
+                }
+            };
+            try {
+                void Promise.resolve(this.view.webview.postMessage({
+                    command: "rasterizeSvg",
+                    data: { requestId, source: source.toString("base64"), format }
+                })).then((delivered) => {
+                    if (!delivered) {
+                        fail(new Error("无法向预览发送 SVG 转换请求"));
+                    }
+                }, fail);
+            } catch (error) {
+                fail(error);
+            }
+        });
+    }
+
+    completeSvgConversion(payload: Record<string, unknown>) {
+        const requestId = typeof payload.requestId === "string" ? payload.requestId : "";
+        const pending = this.pendingSvgConversions.get(requestId);
+        if (!pending) {
+            return;
+        }
+        clearTimeout(pending.timer);
+        this.pendingSvgConversions.delete(requestId);
+        if (typeof payload.error === "string" && payload.error) {
+            pending.reject(new Error(payload.error));
+            return;
+        }
+        if (typeof payload.base64 !== "string" || payload.base64.length > 32 * 1024 * 1024 ||
+            payload.base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(payload.base64)) {
+            pending.reject(new Error("SVG 转换结果无效或过大"));
+            return;
+        }
+        const bytes = Buffer.from(payload.base64, "base64");
+        const valid = pending.format === "png"
+            ? bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+            : bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+        if (!valid) {
+            pending.reject(new Error("SVG 转换结果格式无效"));
+            return;
+        }
+        pending.resolve(bytes);
+    }
+
     async uploadImagesToImageHost(hostId: string, watermarkStyleId: string) {
         const activeHostId = hostId || this.selectedImageHostId;
+        const svgMode = this.svgImageMode;
         const activeWatermarkStyleId = this.availableWatermarkStyles.some((style) => style.id === watermarkStyleId)
             ? watermarkStyleId
             : "";
@@ -1008,7 +1137,8 @@ class BlogView{
 
         let success = false;
         try {
-            const parsed = this.parseMarkdownWithFrontMatter(previewDocument.getText());
+            const originalContent = previewDocument.getText();
+            const parsed = this.parseMarkdownWithFrontMatter(originalContent);
             const imageHostData = this.getImageHostData(parsed.frontMatter, activeHostId);
             const localImageKeys = this.extractLocalImageKeysFromMarkdown(parsed.body);
             const coverPath = this.extractCoverLocalPath(parsed.frontMatter);
@@ -1025,16 +1155,22 @@ class BlogView{
                 return;
             }
 
-            const uploadedNow: Array<{ localPath: string; imageUrl: string; mediaId?: string }> = [];
+            const uploadedNow: Array<{ localPath: string; imageUrl: string; mediaId?: string; svgConversion?: SvgConversionInfo }> = [];
             const skipped: string[] = [];
             const failed: string[] = [];
             for (const localPath of localImageKeys) {
-                if (this.inlineSvg && this.isSvgPath(localPath)) {
-                    skipped.push(localPath);
+                const isSvg = this.isSvgPath(localPath);
+                if (svgMode === "inline" && isSvg) {
+                    const svgUri = this.resolveLocalImagePath(localPath, previewDocument.fileName);
+                    if (!svgUri || !fs.existsSync(svgUri.fsPath)) {
+                        failed.push(`${localPath}(文件不存在)`);
+                    } else {
+                        skipped.push(localPath);
+                    }
                     continue;
                 }
-                const alreadyUploaded = imageHostData.images[localPath]?.imageUrl;
-                if (alreadyUploaded) {
+                const existing = imageHostData.images[localPath];
+                if (existing && (!isSvg || (svgMode === "upload" && this.isSvgMappingCurrent(existing, svgMode)))) {
                     skipped.push(localPath);
                     continue;
                 }
@@ -1046,14 +1182,30 @@ class BlogView{
                 }
 
                 let uploadResult: { imageUrl: string; mediaId?: string };
+                let svgConversion: SvgConversionInfo | undefined;
                 try {
+                    let converted: { bytes: Buffer; format: SvgRasterFormat } | undefined;
+                    if (isSvg && (svgMode === "png" || svgMode === "jpg")) {
+                        const source = fs.readFileSync(imageUri.fsPath);
+                        const sourceHash = createHash("sha256").update(source).digest("hex");
+                        if (existing && this.isSvgMappingCurrent(existing, svgMode, sourceHash)) {
+                            skipped.push(localPath);
+                            continue;
+                        }
+                        converted = { bytes: await this.rasterizeSvg(source, svgMode), format: svgMode };
+                        svgConversion = { format: svgMode, sourceHash };
+                    }
                     uploadResult = await this.uploadSingleImage(
                         settings.apiUrl,
                         settings.token,
                         activeHostId,
                         imageUri.fsPath,
-                        activeWatermarkStyleId
+                        activeWatermarkStyleId,
+                        converted
                     );
+                    if (svgConversion && createHash("sha256").update(fs.readFileSync(imageUri.fsPath)).digest("hex") !== svgConversion.sourceHash) {
+                        throw new Error("SVG 在转换或上传期间发生变化，请重新上传");
+                    }
                 } catch (uploadError) {
                     const uploadErrorMessage = uploadError instanceof Error ? uploadError.message : "未知错误";
                     failed.push(`${localPath}(${uploadErrorMessage})`);
@@ -1063,15 +1215,24 @@ class BlogView{
                 uploadedNow.push({
                     localPath,
                     imageUrl: uploadResult.imageUrl,
-                    mediaId: uploadResult.mediaId
+                    mediaId: uploadResult.mediaId,
+                    svgConversion
                 });
             }
 
+            if (previewDocument.getText() !== originalContent) {
+                this.showMessage("上传期间文档已修改，未写入图片映射，请重新上传；已上传的图片可能保留在图床中。", "warning");
+                return;
+            }
             if (uploadedNow.length === 0 && failed.length === 0) {
-                this.showMessage(this.inlineSvg && skipped.some((image) => this.isSvgPath(image))
+                this.showMessage(svgMode === "inline" && skipped.some((image) => this.isSvgPath(image))
                     ? "SVG 已内嵌，其他图片无需上传"
                     : "图片已全部上传，无需重复上传", "success");
                 success = true;
+                return;
+            }
+            if (uploadedNow.length === 0) {
+                this.showMessage(`上传失败：${failed.join("; ")}`, "warning");
                 return;
             }
 
@@ -1193,16 +1354,27 @@ class BlogView{
         }
     }
 
-    async uploadSingleImage(apiUrl: string, token: string, hostId: string, absoluteFilePath: string, watermarkStyleId?: string): Promise<{ imageUrl: string; mediaId?: string }> {
+    async uploadSingleImage(
+        apiUrl: string,
+        token: string,
+        hostId: string,
+        absoluteFilePath: string,
+        watermarkStyleId?: string,
+        converted?: { bytes: Buffer; format: SvgRasterFormat }
+    ): Promise<{ imageUrl: string; mediaId?: string }> {
         const signedUploadUrl = this.buildSignedUrl(apiUrl, "/api/imagehost/upload", token);
         const formData = new FormData();
-        const fileBuffer = fs.readFileSync(absoluteFilePath);
-        const fileBlob = new Blob([fileBuffer]);
+        const fileBlob = converted
+            ? new Blob([new Uint8Array(converted.bytes)], { type: converted.format === "png" ? "image/png" : "image/jpeg" })
+            : new Blob([fs.readFileSync(absoluteFilePath)]);
         formData.append("hostId", hostId);
         if (watermarkStyleId) {
             formData.append("watermarkStyleId", watermarkStyleId);
         }
-        formData.append("file", fileBlob, path.basename(absoluteFilePath));
+        const fileName = converted
+            ? `${path.basename(absoluteFilePath).replace(/\.svg$/i, "")}.${converted.format}`
+            : path.basename(absoluteFilePath);
+        formData.append("file", fileBlob, fileName);
 
         const response = await fetch(signedUploadUrl, {
             method: "POST",
@@ -1439,6 +1611,14 @@ class BlogView{
         return /\.svg$/i.test(imagePath.trim().split(/[?#]/, 1)[0]);
     }
 
+    isSvgMappingCurrent(image: UploadedImageInfo, mode: SvgImageMode, sourceHash?: string): boolean {
+        if (mode === "upload") {
+            return !image.svgConversion;
+        }
+        return (mode === "png" || mode === "jpg") && Boolean(sourceHash) &&
+            image.svgConversion?.format === mode && image.svgConversion.sourceHash === sourceHash;
+    }
+
     extractCoverLocalPath(frontMatter: Record<string, unknown>): string | undefined {
         const cover = frontMatter.cover;
         if (typeof cover !== "string") {
@@ -1455,7 +1635,7 @@ class BlogView{
     applyUploadedMappingsToFrontMatter(
         frontMatter: Record<string, unknown>,
         hostId: string,
-        uploadedMappings: Array<{ localPath: string; imageUrl: string; mediaId?: string }>,
+        uploadedMappings: Array<{ localPath: string; imageUrl: string; mediaId?: string; svgConversion?: SvgConversionInfo }>,
         coverLocalPath: string
     ): Record<string, unknown> {
         const nextFrontMatter: Record<string, unknown> = { ...frontMatter };
@@ -1463,12 +1643,18 @@ class BlogView{
         const imageHosts = this.toRecord(mdbp.imageHosts);
         const hostData = this.toRecord(imageHosts[hostId]);
         const images = this.toRecord(hostData.images);
+        const svgConversions = this.toRecord(hostData.svgConversions);
 
         const now = new Date().toISOString();
 
         uploadedMappings.forEach((item) => {
             const normalizedLocal = this.normalizeLocalKey(item.localPath);
             images[normalizedLocal] = item.imageUrl;
+            if (item.svgConversion) {
+                svgConversions[normalizedLocal] = item.svgConversion;
+            } else if (this.isSvgPath(normalizedLocal)) {
+                delete svgConversions[normalizedLocal];
+            }
         });
 
         if (coverLocalPath) {
@@ -1481,6 +1667,11 @@ class BlogView{
         hostData.updatedAt = now;
 
         hostData.images = images;
+        if (Object.keys(svgConversions).length > 0) {
+            hostData.svgConversions = svgConversions;
+        } else {
+            delete hostData.svgConversions;
+        }
         imageHosts[hostId] = hostData;
         nextFrontMatter.mdbp = {
             ...mdbp,

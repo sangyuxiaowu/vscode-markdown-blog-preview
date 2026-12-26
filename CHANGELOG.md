@@ -4,12 +4,17 @@ All notable changes to the "markdown-blog-preview" extension will be documented 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [1.7.0] - 2026-12-26
+
+- 新增本地 SVG 的 PNG/JPG 转换上传方式，保留原图和正文引用
+- 优化预览设置区布局，适配窄窗口
+- 修复配置自定义主题后部分内置主题不可用的问题
+
 ## [1.6.0] - 2026-12-26
 
 - 新增简约商务、清新自然和复古暖色三种公众号正文主题
 - 新增素雅图文主题，支持主题默认字号并保留手动字号选择
 - 新增独立的预设和自定义强调色，兼容已有主题
-- 修复配置自定义主题后部分内置主题不可用的问题
 - 新增本地 SVG 内嵌 HTML 选项，支持预览和复制时保留 SVG
 - 优化编辑器与预览的双向滚动同步
 - 修复水印选择在样式列表加载前丢失的问题

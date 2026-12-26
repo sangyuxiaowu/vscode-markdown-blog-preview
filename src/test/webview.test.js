@@ -52,10 +52,10 @@ test("preview scroll uses the scrollable range and does not echo extension scrol
             fontSizeSelect: control(), fontFamilySelect: control(), themeSelect: control(),
             codeThemeSelect: control(), accentColorSelect: control(), customAccentColor: control(),
             linkReferenceCheckbox: control(), imageHostSelect: control(),
-            watermarkStyleSelect: control(), inlineSvgCheckbox: control(), uploadImagesButton: control(), uploadWxDraftButton: control(),
+            watermarkStyleSelect: control(), svgImageModeSelect: control(), uploadImagesButton: control(), uploadWxDraftButton: control(),
             wechatAdaptationCheckbox: control(), copyButton: control()
         },
-        state: {},
+        state: { svgImageMode: "upload" },
         render: { applyTheme() {} },
         syncSettingsHeight() {},
         vscode: { postMessage: (message) => messages.push(message) }
@@ -74,7 +74,7 @@ test("preview scroll uses the scrollable range and does not echo extension scrol
         cancelAnimationFrame: (id) => frames.delete(id)
     });
 
-    assert.equal(messages[0].command, "setInlineSvg");
+    assert.equal(messages[0].command, "setSvgImageMode");
     messages.length = 0;
     handlers.message({ data: { command: "scroll", data: 0.5 } });
     assert.equal(wrapper.scrollTop, 500);
@@ -110,7 +110,7 @@ test("inline SVG retains shapes and styles but removes executable content", () =
     img.setAttribute("alt", "示意图");
     img.setAttribute("style", "width: 50%");
     window.document.body.appendChild(img);
-    window.mdbpApp.inlineSvg.replaceImage(img);
+    window.mdbpApp.svgImages.replaceImage(img);
 
     const svg = window.document.querySelector("svg");
     assert.ok(svg);
@@ -138,10 +138,70 @@ test("inline SVG retains shapes and styles but removes executable content", () =
     const invalid = window.document.createElement("img");
     invalid.setAttribute("data-mdbp-inline-svg", Buffer.from("<svg>").toString("base64"));
     window.document.body.appendChild(invalid);
-    window.mdbpApp.inlineSvg.replaceImage(invalid);
-    window.mdbpApp.inlineSvg.replaceImage(invalid);
+    window.mdbpApp.svgImages.replaceImage(invalid);
+    window.mdbpApp.svgImages.replaceImage(invalid);
     assert.equal(messages.length, 1);
     assert.equal(messages[0].data.type, "warning");
+    dom.window.close();
+});
+
+test("SVG conversion rejects unsupported external resources instead of losing content", async () => {
+    const dom = new JSDOM("<!doctype html><body></body>", { runScripts: "outside-only" });
+    const { window } = dom;
+    window.TextDecoder = TextDecoder;
+    window.mdbpApp = { vscode: { postMessage() {} } };
+    window.eval(fs.readFileSync(path.resolve(__dirname, "../../dist/webview-svg.js"), "utf8"));
+    const encode = (source) => Buffer.from(source).toString("base64");
+    await assert.rejects(window.mdbpApp.svgImages.rasterizeSvg(
+        encode('<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.com/image.png"/></svg>'), "png"
+    ), /外部图片或引用/);
+    await assert.rejects(window.mdbpApp.svgImages.rasterizeSvg(
+        encode('<svg xmlns="http://www.w3.org/2000/svg"><style>.a{fill:url(https://example.com/a)}</style></svg>'), "png"
+    ), /外部样式资源/);
+    await assert.rejects(window.mdbpApp.svgImages.rasterizeSvg(
+        encode('<svg xmlns="http://www.w3.org/2000/svg"><foreignObject/></svg>'), "png"
+    ), /不支持转换/);
+    dom.window.close();
+});
+
+test("SVG mode migrates the old checkbox state and is locked during upload", () => {
+    const dom = new JSDOM(fs.readFileSync(path.join(htmlPath, "webview.html"), "utf8"), { runScripts: "outside-only" });
+    const { window } = dom;
+    const messages = [];
+    let saved;
+    window.acquireVsCodeApi = () => ({
+        getState: () => ({ inlineSvg: true }),
+        setState: (state) => { saved = state; },
+        postMessage: (message) => messages.push(message)
+    });
+    for (const script of ["webview-main.js", "webview-render-style.js", "webview-render-transform.js",
+        "webview-render-options.js", "webview-render.js", "webview-events.js"]) {
+        window.eval(fs.readFileSync(path.join(htmlPath, script), "utf8"));
+    }
+    const select = window.document.getElementById("svg-image-mode");
+    assert.equal(select.value, "inline");
+    assert.ok(messages.some((message) => message.command === "setSvgImageMode" && message.data === "inline"));
+    select.value = "png";
+    select.dispatchEvent(new window.Event("change"));
+    assert.equal(saved.svgImageMode, "png");
+    assert.ok(messages.some((message) => message.command === "setSvgImageMode" && message.data === "png"));
+    window.dispatchEvent(new window.MessageEvent("message", { data: { command: "uploading", data: true } }));
+    assert.equal(select.disabled, true);
+    window.dispatchEvent(new window.MessageEvent("message", { data: { command: "uploading", data: false } }));
+    assert.equal(select.disabled, false);
+    select.value = "inline";
+    select.dispatchEvent(new window.Event("change"));
+    window.mdbpApp.state.latestRenderedInlineHtml = '<svg data-mdbp-inline-svg=""></svg>';
+    const draft = window.document.getElementById("upload-wx-draft");
+    draft.removeAttribute("disabled");
+    draft.click();
+    assert.ok(messages.some((message) => message.command === "msg" && /箭头/.test(message.data.message)));
+    assert.ok(messages.some((message) => message.command === "uploadImages"));
+    messages.length = 0;
+    window.mdbpApp.state.latestRenderedInlineHtml = '<img data-mdbp-inline-svg="broken">';
+    draft.click();
+    assert.ok(messages.some((message) => message.command === "msg" && /内嵌失败/.test(message.data.message)));
+    assert.equal(messages.some((message) => message.command === "uploadImages"), false);
     dom.window.close();
 });
 
@@ -154,13 +214,14 @@ test("failed image upload cancels pending draft publication", () => {
             previewWrapper: control(), fontSizeSelect: control(), fontFamilySelect: control(),
             themeSelect: control(), codeThemeSelect: control(), accentColorSelect: control(),
             customAccentColor: control(), linkReferenceCheckbox: control(),
-            imageHostSelect: control(), watermarkStyleSelect: control(), inlineSvgCheckbox: control(),
+            imageHostSelect: control(), watermarkStyleSelect: control(), svgImageModeSelect: control(),
             uploadImagesButton: control(), uploadWxDraftButton: control(), wechatAdaptationCheckbox: control(),
             copyButton: control()
         },
         state: { pendingWxDraftPublish: true },
         render: { applyTheme() {} },
         syncSettingsHeight() {},
+        syncWxDraftButton() {},
         vscode: { postMessage: (message) => messages.push(message) }
     };
     vm.runInNewContext(fs.readFileSync(path.join(htmlPath, "webview-events.js"), "utf8"), {

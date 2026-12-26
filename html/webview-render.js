@@ -61,7 +61,7 @@
         container.querySelectorAll("img").forEach((img) => {
             app.renderTransform.wrapImageWithCaption(img);
             if (img.hasAttribute("data-mdbp-inline-svg")) {
-                app.inlineSvg.replaceImage(img);
+                app.svgImages.replaceImage(img);
             }
         });
 

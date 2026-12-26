@@ -29,9 +29,9 @@
         }
 
         label {
-            margin: 0 5px;
-            font-weight: bold;
-            font-size: 14px;
+            margin: 0 4px 0 0;
+            font-weight: 600;
+            font-size: 13px;
         }
 
         .monaco-button {
@@ -53,28 +53,50 @@
             z-index: 10;
             background: var(--vscode-editor-background);
             border-bottom: inset 1px rgb(0 0 0 / 10%);
+            max-height: 60vh;
+            overflow-y: auto;
         }
 
         .settings .monaco-button {
-            width: 95%;
-            margin: 0 auto;
+            width: auto;
+            margin: 0;
+            padding: 4px 10px;
+            white-space: nowrap;
         }
 
         .settings-body {
             display: flex;
             flex-direction: column;
-            gap: 8px;
+            gap: 6px;
             margin: 8px;
         }
 
         .settings-row {
             display: flex;
-            gap: 8px;
+            gap: 8px 12px;
             flex-wrap: wrap;
+            align-items: center;
         }
 
         #theme {
+            width: 150px;
+        }
+
+        #svg-image-mode {
             width: 140px;
+        }
+
+        #code-theme {
+            width: 120px;
+        }
+
+        #image-host,
+        #watermark-style {
+            width: 130px;
+        }
+
+        .settings select {
+            max-width: 46vw;
         }
 
         #accent-color-custom {
@@ -85,9 +107,10 @@
         }
 
         .settings-item {
-            flex: 1;
+            flex: 0 1 auto;
             display: flex;
             align-items: center;
+            min-width: 0;
         }
 
         .settings-item > label {
@@ -96,8 +119,6 @@
 
         #image-host-row {
             display: none;
-            gap: 8px;
-            flex-wrap: wrap;
         }
 
         #upload-images[disabled],
@@ -109,13 +130,24 @@
         #upload-images,
         #upload-wx-draft {
             width: auto;
-            padding: 4px 10px;
-            margin-left: 8px;
-            white-space: nowrap;
+            margin: 0;
         }
 
         #upload-wx-draft {
             display: none;
+        }
+
+        #copy {
+            min-width: 68px;
+            justify-content: center;
+        }
+
+        @media (max-width: 480px) {
+            #theme { width: 125px; }
+            #accent-color, #font-size, #font-family { width: 75px; }
+            #code-theme { width: 98px; }
+            #svg-image-mode { width: 120px; }
+            #image-host, #watermark-style { width: 104px; }
         }
 
         .preview-wrapper {
@@ -153,31 +185,11 @@
     <div class="settings-body">
         <div class="settings-row">
             <div class="settings-item">
-                <label>字号</label>
-                <select title="选择字体大小" id="font-size" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
-                    tabindex="-1" data-focusable="true">
-                    <option value="14" style="font-size: 14px;">14px 稍小</option>
-                    <option value="15" style="font-size: 15px;" selected>15px 默认</option>
-                    <option value="16" style="font-size: 16px;">16px 稍大</option>
-                    <option value="17" style="font-size: 17px;">17px 很大</option>
-                </select>
-            </div>
-            <div class="settings-item">
-                <label>字体</label>
-                <select id="font-family" title="选择字体" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
-                    tabindex="-1" data-focusable="true">
-                    <option value="sans" selected>无衬线</option>
-                    <option value="serif">衬线</option>
-                </select>
-            </div>
-            <div class="settings-item">
-                <label>主题</label>
+                <label for="theme">主题</label>
                 <select id="theme" title="选择主题" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
                     tabindex="-1" data-focusable="true">
                 </select>
             </div>
-        </div>
-        <div class="settings-row">
             <div class="settings-item">
                 <label for="accent-color">强调色</label>
                 <select id="accent-color" title="选择正文强调色" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target">
@@ -191,12 +203,39 @@
                 </select>
                 <input id="accent-color-custom" type="color" value="#1d4e89" title="自定义正文强调色" aria-label="自定义正文强调色" hidden>
             </div>
+            <div class="settings-item">
+                <label for="font-size">字号</label>
+                <select title="选择字体大小" id="font-size" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
+                    tabindex="-1" data-focusable="true">
+                    <option value="14" style="font-size: 14px;">14px 稍小</option>
+                    <option value="15" style="font-size: 15px;" selected>15px 默认</option>
+                    <option value="16" style="font-size: 16px;">16px 稍大</option>
+                    <option value="17" style="font-size: 17px;">17px 很大</option>
+                </select>
+            </div>
+            <div class="settings-item">
+                <label for="font-family">字体</label>
+                <select id="font-family" title="选择字体" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
+                    tabindex="-1" data-focusable="true">
+                    <option value="sans" selected>无衬线</option>
+                    <option value="serif">衬线</option>
+                </select>
+            </div>
+            <div class="settings-item">
+                <label for="code-theme">代码主题</label>
+                <select id="code-theme" title="选择代码主题" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
+                    tabindex="-1" data-focusable="true">
+                </select>
+            </div>
         </div>
         <div class="settings-row">
             <div class="settings-item">
-                <label>代码主题</label>
-                <select id="code-theme" title="选择代码主题" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
-                    tabindex="-1" data-focusable="true">
+                <label for="svg-image-mode">本地 SVG</label>
+                <select id="svg-image-mode" title="转 PNG/JPG 在上传图片时处理；内嵌 SVG 可能被公众号过滤" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target">
+                    <option value="upload">直接上传 SVG</option>
+                    <option value="inline">内嵌 SVG</option>
+                    <option value="png">转 PNG 后上传</option>
+                    <option value="jpg">转 JPG 后上传</option>
                 </select>
             </div>
             <div class="settings-item">
@@ -211,19 +250,22 @@
                     微信公众号适配
                 </label>
             </div>
-
         </div>
 
         <div class="settings-row">
-            <div class="settings-item" id="image-host-row">
-                <label>图床</label>
-                <select id="image-host" title="选择图床" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
-                        tabindex="-1" data-focusable="true">
-                </select>
-                <label>水印</label>
-                <select id="watermark-style" title="选择水印样式" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
-                        tabindex="-1" data-focusable="true">
-                </select>
+            <div id="image-host-row">
+                <div class="settings-item">
+                    <label for="image-host">图床</label>
+                    <select id="image-host" title="选择图床" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
+                            tabindex="-1" data-focusable="true">
+                    </select>
+                </div>
+                <div class="settings-item">
+                    <label for="watermark-style">水印</label>
+                    <select id="watermark-style" title="选择水印样式" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
+                            tabindex="-1" data-focusable="true">
+                    </select>
+                </div>
                 <a class="monaco-button monaco-text-button" id="upload-images" tabindex="0" role="button" title="上传本地图片">
                     <div class="monaco-button-label">上传图片</div>
                 </a>
@@ -231,19 +273,10 @@
                     <div class="monaco-button-label">上传草稿</div>
                 </a>
             </div>
-        </div>
-
-        <div class="settings-row">
             <div class="settings-item">
                 <a class="monaco-button monaco-text-button" id="copy" tabindex="0" role="button" title="点击复制">
                     <div class="monaco-button-label">复制</div>
                 </a>
-            </div>
-            <div class="settings-item">
-                <label>
-                    <input id="inline-svg" type="checkbox">
-                    SVG外部图像 内嵌 HTML
-                </label>
             </div>
         </div>
 

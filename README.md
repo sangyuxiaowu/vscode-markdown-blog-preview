@@ -55,10 +55,11 @@ Markdown 文章排版发布插件，面向公众号、博客、知乎、Bilibili
 
 ## 主题配置文件（JSON）
 
-可以在 VS Code 设置里配置 `mdbp.themeConfigFiles`，填入一个或多个主题 JSON 文件路径。
+内置主题始终加载。可以在 VS Code 设置里配置 `mdbp.themeConfigFiles`，追加一个或多个主题 JSON 文件路径；设为空数组时仅加载内置主题。
 
 - 支持工作区相对路径，如 `themes/wechat.json`
 - 支持绝对路径，如 `E:/themes/wechat.json`
+- 相对路径优先查找工作区，再查找插件目录；重复路径只加载一次。
 
 示例配置：
 
@@ -123,7 +124,7 @@ Markdown 文章排版发布插件，面向公众号、博客、知乎、Bilibili
 - `themes/wechat-warm.json`：暖棕双线框与居中标题
 - `themes/wechat-elegant.json`：素雅灰标题、轻盈正文与阴影图片
 
-以上主题默认可选；已手动配置 `mdbp.themeConfigFiles` 的用户，可将需要的主题路径加入自己的列表。
+以上主题默认可选；工作区中与内置主题相同的相对路径仍优先使用工作区文件。
 
 ## 代码主题配置文件（JSON）
 

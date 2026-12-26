@@ -76,7 +76,7 @@
           "items": {
             "type": "string"
           },
-          "markdownDescription": "主题配置 JSON 文件路径列表（支持工作区相对路径与绝对路径）。例如：`[\"themes/wechat.json\", \"themes/minimal.json\"]`"
+          "markdownDescription": "内置主题始终加载；可在此添加主题配置 JSON 文件路径（支持工作区相对路径与绝对路径）。例如：`[\"themes/minimal.json\"]`"
         },
         "mdbp.codeThemeConfigFiles": {
           "order": 2,

@@ -657,40 +657,50 @@ class BlogView{
         return themes;
     }
 
-    loadThemeConfigs(): ThemeConfigItem[] {
+    loadThemeConfigs(configuredFiles?: string[]): ThemeConfigItem[] {
         const defaultTheme = this.loadDefaultThemeConfig();
-
         const configuration = vscode.workspace.getConfiguration("mdbp");
-        const configuredFiles = configuration.get<string[]>("themeConfigFiles", []);
-        if (!configuredFiles || configuredFiles.length === 0) {
-            return defaultTheme ? [defaultTheme] : [];
-        }
+        const builtInFiles = configuration.inspect<string[]>("themeConfigFiles")?.defaultValue ?? [];
+        const additionalFiles = configuredFiles ?? configuration.get<string[]>("themeConfigFiles", []);
 
         const themes: ThemeConfigItem[] = [];
         const defaultThemePath = this.resolveThemeConfigPath(DEFAULT_THEME_RELATIVE_PATH);
-        configuredFiles.forEach((itemPath, index) => {
+        const pathKey = (filePath: string) => {
+            const resolved = path.resolve(filePath);
+            return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+        };
+        const seenPaths = new Set(defaultThemePath ? [pathKey(defaultThemePath)] : []);
+        const selectedPath = this.selectedThemeId && path.isAbsolute(this.selectedThemeId)
+            ? pathKey(this.selectedThemeId)
+            : undefined;
+        [...builtInFiles, ...(additionalFiles ?? [])].forEach((itemPath, index) => {
             if (!itemPath || !itemPath.trim()) {
                 return;
             }
 
             const absolutePath = this.resolveThemeConfigPath(itemPath.trim());
             if (!absolutePath || !fs.existsSync(absolutePath)) {
+                console.warn(`主题配置文件不存在: ${itemPath}`);
                 return;
             }
 
-            if (defaultThemePath && path.resolve(absolutePath) === path.resolve(defaultThemePath)) {
+            const resolvedPath = path.resolve(absolutePath);
+            const key = pathKey(resolvedPath);
+            if (seenPaths.has(key)) {
                 return;
             }
+            seenPaths.add(key);
 
             try {
                 const raw = fs.readFileSync(absolutePath, "utf-8");
                 const parsed = JSON.parse(raw) as Record<string, unknown>;
-                const theme = this.normalizeThemeConfig(parsed, index, path.resolve(absolutePath));
+                const themeId = key === selectedPath ? this.selectedThemeId : resolvedPath;
+                const theme = this.normalizeThemeConfig(parsed, index, themeId);
                 if (theme) {
                     themes.push(theme);
                 }
-            } catch {
-                return;
+            } catch (error) {
+                console.warn(`读取主题配置失败: ${absolutePath}`, error);
             }
         });
 

@@ -249,6 +249,7 @@ class BlogView{
             "webview.html"))).toString("utf-8");
 
         this.view.webview.html = html
+            .replace(/<insert-csp-source\/>/g, this.view.webview.cspSource)
             .replace(/<insert-vscode-resource\/>/g, loadingScriptHtml.join("\r\n"));
     }
     registerDisposables() {

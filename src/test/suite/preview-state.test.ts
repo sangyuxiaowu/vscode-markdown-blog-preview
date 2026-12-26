@@ -15,9 +15,17 @@ suite("Preview controls", () => {
         Object.assign(preview, { context: { extensionPath: root }, view: panel });
 
         try {
-            const result = new Promise<{ initial: string; expected: string; select: string; button: string }>((resolve, reject) => {
+            const result = new Promise<{
+                initial: string; expected: string; select: string; button: string;
+                inlineScriptExecuted: boolean; inlineHandlerExecuted: boolean;
+                inlineHandlerBlocked: boolean; localImageLoaded: boolean; dataImageLoaded: boolean;
+            }>((resolve, reject) => {
                 const timer = setTimeout(() => reject(new Error("主题检查超时")), 10000);
-                panel.webview.onDidReceiveMessage((message: { command: string; data: { initial: string; expected: string; select: string; button: string } }) => {
+                panel.webview.onDidReceiveMessage((message: { command: string; data: {
+                    initial: string; expected: string; select: string; button: string;
+                    inlineScriptExecuted: boolean; inlineHandlerExecuted: boolean;
+                    inlineHandlerBlocked: boolean; localImageLoaded: boolean; dataImageLoaded: boolean;
+                } }) => {
                     if (message.command === "themeProbe") {
                         clearTimeout(timer);
                         resolve(message.data);
@@ -25,28 +33,20 @@ suite("Preview controls", () => {
                 });
             });
             preview.initializeWebviewHtml();
-            panel.webview.html = panel.webview.html.replace("</body>", `<script>
-                window.addEventListener("load", () => {
-                    const select = document.getElementById("theme");
-                    const button = document.getElementById("copy");
-                    const reference = document.createElement("span");
-                    reference.style.backgroundColor = "var(--vscode-dropdown-background)";
-                    document.body.appendChild(reference);
-                    const initial = getComputedStyle(select).backgroundColor;
-                    const expected = getComputedStyle(reference).backgroundColor;
-                    document.documentElement.style.setProperty("--vscode-dropdown-background", "#123456");
-                    document.documentElement.style.setProperty("--vscode-button-background", "#654321");
-                    window.mdbpApp.vscode.postMessage({
-                        command: "themeProbe",
-                        data: { initial, expected, select: getComputedStyle(select).backgroundColor, button: getComputedStyle(button).backgroundColor }
-                    });
-                });
-            </script></body>`);
+            const probe = panel.webview.asWebviewUri(vscode.Uri.file(path.join(root, "src", "test", "fixtures", "preview-security-probe.js")));
+            const localImage = panel.webview.asWebviewUri(vscode.Uri.file(path.join(root, "icon", "logo.png")));
+            panel.webview.html = panel.webview.html.replace("</head>",
+                `<script>window.inlineScriptExecuted = true;</script><script defer src="${probe}" data-local-image="${localImage}"></script></head>`);
             const colors = await result;
             assert.strictEqual(colors.initial, colors.expected);
             assert.notStrictEqual(colors.initial, "rgba(0, 0, 0, 0)");
             assert.strictEqual(colors.select, "rgb(18, 52, 86)");
             assert.strictEqual(colors.button, "rgb(101, 67, 33)");
+            assert.strictEqual(colors.inlineScriptExecuted, false);
+            assert.strictEqual(colors.inlineHandlerExecuted, false);
+            assert.strictEqual(colors.inlineHandlerBlocked, true);
+            assert.strictEqual(colors.localImageLoaded, true);
+            assert.strictEqual(colors.dataImageLoaded, true);
         } finally {
             panel.dispose();
         }

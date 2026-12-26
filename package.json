@@ -4,6 +4,7 @@
   "description": "Markdown 文章排版神器，多平台支持，可定制 JSON 主题，实时查看效果。",
   "publisher": "sangsq",
   "version": "1.7.1",
+  "packageManager": "bun@1.4.3",
   "license": "Apache-2.0",
   "icon": "icon/logo.png",
   "repository": {
@@ -121,17 +122,17 @@
     "webview"
   ],
   "scripts": {
-    "vscode:prepublish": "npm run package",
+    "vscode:prepublish": "bun run package",
     "compile": "webpack",
     "watch": "webpack --watch",
     "package": "webpack --mode production --devtool hidden-source-map",
     "compile-tests": "tsc -p . --outDir out",
     "watch-tests": "tsc -p . -w --outDir out",
-    "pretest": "npm run compile-tests && npm run compile && npm run lint",
+    "pretest": "bun run compile-tests && bun run compile && bun run lint",
     "lint": "eslint src --ext .ts",
     "test": "node --test src/test/webview.test.js && node ./out/test/runTest.js",
     "vsix": "vsce package --no-dependencies",
-    "publish": "npm run vsix",
+    "publish": "bun run vsix",
     "publish:marketplace": "vsce publish --no-dependencies"
   },
   "devDependencies": {

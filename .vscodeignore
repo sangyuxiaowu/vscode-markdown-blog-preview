@@ -4,6 +4,7 @@ docs/**
 .vscode-test/**
 out/**
 node_modules/**
+bun.lock
 src/**
 .gitignore
 .yarnrc

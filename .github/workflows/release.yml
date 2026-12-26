@@ -24,29 +24,28 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          cache: npm
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.3'
       - name: Validate release version
         id: version
         run: |
           node <<'NODE'
           const fs = require('node:fs');
           const pkg = require('./package.json');
-          const lock = require('./package-lock.json');
           const tag = process.env.GITHUB_REF_NAME;
           if (!/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag) ||
-              tag !== `v${pkg.version}` ||
-              lock.version !== pkg.version ||
-              lock.packages[''].version !== pkg.version) {
-            console.error('Release tag, package.json, and package-lock.json must have the same stable version.');
+              tag !== `v${pkg.version}`) {
+            console.error('Release tag and package.json must have the same stable version.');
             process.exit(1);
           }
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `vsix=${pkg.name}-${pkg.version}.vsix\n`);
           NODE
-      - run: npm ci
+      - run: bun install --frozen-lockfile
       - name: Test against current VS Code
-        run: xvfb-run -a npm test
+        run: xvfb-run -a bun run test
       - name: Package extension
-        run: npm run vsix
+        run: bun run vsix
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-vsix
@@ -66,15 +65,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          cache: npm
-      - run: npm ci
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.3'
+      - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-vsix
       - name: Publish VSIX to Marketplace
         env:
           VSIX_PATH: ${{ needs.package.outputs.vsix }}
-        run: npx --no-install vsce publish --oidc --packagePath "$VSIX_PATH"
+        run: bun x --no-install vsce publish --oidc --packagePath "$VSIX_PATH"
 
   github-release:
     needs: [package, marketplace]

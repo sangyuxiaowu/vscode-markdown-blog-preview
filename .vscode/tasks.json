@@ -4,8 +4,10 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"type": "npm",
-			"script": "watch",
+			"label": "bun: watch",
+			"type": "shell",
+			"command": "bun",
+			"args": ["run", "watch"],
 			"problemMatcher": "$ts-webpack-watch",
 			"isBackground": true,
 			"presentation": {
@@ -18,8 +20,10 @@
 			}
 		},
 		{
-			"type": "npm",
-			"script": "watch-tests",
+			"label": "bun: watch-tests",
+			"type": "shell",
+			"command": "bun",
+			"args": ["run", "watch-tests"],
 			"problemMatcher": "$tsc-watch",
 			"isBackground": true,
 			"presentation": {
@@ -31,8 +35,8 @@
 		{
 			"label": "tasks: watch-tests",
 			"dependsOn": [
-				"npm: watch",
-				"npm: watch-tests"
+				"bun: watch",
+				"bun: watch-tests"
 			],
 			"problemMatcher": []
 		}

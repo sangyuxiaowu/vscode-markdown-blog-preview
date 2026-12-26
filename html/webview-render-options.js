@@ -119,7 +119,7 @@
 
         app.state.selectedWatermarkStyleId = resolveSelectedId(
             styleItems,
-            nextSelectedWatermarkStyleId || app.state.selectedWatermarkStyleId,
+            typeof nextSelectedWatermarkStyleId === "string" ? nextSelectedWatermarkStyleId : app.state.selectedWatermarkStyleId,
             ""
         );
 

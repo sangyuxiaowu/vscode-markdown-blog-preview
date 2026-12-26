@@ -25,7 +25,6 @@
 
     // 定义全局状态对象
     const state = {
-        syncingFromExtension: false,
         latestMarkdownHtml: "",
         latestRenderedInlineHtml: "",
         currentThemes: [],

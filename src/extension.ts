@@ -41,8 +41,10 @@ export function activate(context: vscode.ExtensionContext) {
 			if (!blogPreview || blogPreview.isDisposed || !e.textEditor || e.visibleRanges.length === 0) {
 				return;
 			}
-			if (e.textEditor.document.languageId === "markdown") {
-				const ratio = e.visibleRanges[0].start.line / Math.max(1, e.textEditor.document.lineCount);
+			if (e.textEditor.document.languageId === "markdown" && e.textEditor.document.fileName === blogPreview.currentEditingFilePath) {
+				const visibleRange = e.visibleRanges[0];
+				const maxStartLine = Math.max(0, e.textEditor.document.lineCount - 1 - (visibleRange.end.line - visibleRange.start.line));
+				const ratio = maxStartLine > 0 ? Math.min(1, visibleRange.start.line / maxStartLine) : 0;
 				blogPreview.scrollPreview(ratio);
 			}
 		})

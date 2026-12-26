@@ -134,6 +134,7 @@ class BlogView{
     currentEditingFilePath: string = "";
     // 标记是否正在处理来自预览侧的滚动，避免双向同步抖动
     isApplyingWebviewScroll: boolean = false;
+    webviewScrollTimer: ReturnType<typeof setTimeout> | undefined;
     selectedThemeId: string = "default";
     selectedCodeThemeId: string = "default";
     selectedImageHostId: string = "";
@@ -356,10 +357,6 @@ class BlogView{
         if (activeHostId !== this.selectedImageHostId) {
             this.persistSelectedImageHost(activeHostId);
         }
-        if (activeWatermarkStyleId !== this.selectedWatermarkStyleId) {
-            this.persistSelectedWatermarkStyle(activeWatermarkStyleId);
-        }
-
         this.view.webview.postMessage({
             command: "updateImageHosts",
             data: {
@@ -792,26 +789,26 @@ class BlogView{
         });
     }
     scrollEdit(percentage :number) {
-        const editingEditor = vscode.window.activeTextEditor;
+        if (typeof percentage !== "number" || !Number.isFinite(percentage)) {
+            return;
+        }
+        const editingEditor = vscode.window.visibleTextEditors.find((editor) =>
+            editor.document.fileName === this.currentEditingFilePath && editor.document.languageId === "markdown"
+        );
         if (editingEditor === undefined) {
-            
-            console.log("活动编辑器无效");
             return;
         }
-        // 判断当前激活的编辑器文件是 markdown 文件
-        if (editingEditor.document.languageId !== "markdown") {
+        const visibleRange = editingEditor.visibleRanges[0];
+        if (!visibleRange) {
             return;
         }
-        // 获取当前编辑器的总行数
-        const totalLine = editingEditor.document.lineCount;
-        // 计算出当前编辑器的滚动条滚动的行数
-        const scrollLine = Math.min(totalLine - 1, Math.max(0, Math.round(totalLine * percentage)));
-        // 计算出当前编辑器滚动条滚动的位置
+        const maxStartLine = Math.max(0, editingEditor.document.lineCount - 1 - (visibleRange.end.line - visibleRange.start.line));
+        const scrollLine = Math.round(maxStartLine * Math.min(1, Math.max(0, percentage)));
         const scrollPosition = editingEditor.document.lineAt(scrollLine).range.start;
-        // 滚动到指定位置
         this.isApplyingWebviewScroll = true;
-        editingEditor.revealRange(new vscode.Range(scrollPosition, scrollPosition));
-        setTimeout(() => {
+        editingEditor.revealRange(new vscode.Range(scrollPosition, scrollPosition), vscode.TextEditorRevealType.AtTop);
+        clearTimeout(this.webviewScrollTimer);
+        this.webviewScrollTimer = setTimeout(() => {
             this.isApplyingWebviewScroll = false;
         }, 120);
     }
@@ -849,7 +846,7 @@ class BlogView{
                 break;
             case "uploadImages":
                 if (typeof message.data === "string") {
-                    void this.uploadImagesToImageHost(message.data, "");
+                    void this.uploadImagesToImageHost(message.data, this.selectedWatermarkStyleId);
                     break;
                 }
 
@@ -888,7 +885,10 @@ class BlogView{
 
     persistSelectedWatermarkStyle(styleId: string) {
         this.selectedWatermarkStyleId = styleId;
-        void this.context.workspaceState.update(SELECTED_WATERMARK_STYLE_STORAGE_KEY, styleId);
+        void this.context.workspaceState.update(SELECTED_WATERMARK_STYLE_STORAGE_KEY, styleId).then(undefined, (error: unknown) => {
+            const message = error instanceof Error ? error.message : String(error);
+            vscode.window.showErrorMessage(`保存水印选择失败：${message}`);
+        });
         this.pushImageHostState();
     }
 
@@ -896,9 +896,7 @@ class BlogView{
         const activeHostId = hostId || this.selectedImageHostId;
         const activeWatermarkStyleId = this.availableWatermarkStyles.some((style) => style.id === watermarkStyleId)
             ? watermarkStyleId
-            : (this.availableWatermarkStyles.some((style) => style.id === this.selectedWatermarkStyleId)
-                ? this.selectedWatermarkStyleId
-                : "");
+            : "";
         const settings = this.getImageHostSettings();
 
         if (!settings.enabled) {
@@ -985,7 +983,6 @@ class BlogView{
 
             await this.replaceDocumentContent(previewDocument, nextContent);
             this.persistSelectedImageHost(activeHostId);
-            this.persistSelectedWatermarkStyle(activeWatermarkStyleId);
             this.updatePreview();
 
             const summary = `上传完成：成功 ${uploadedNow.length}，跳过 ${skipped.length}，失败 ${failed.length}`;

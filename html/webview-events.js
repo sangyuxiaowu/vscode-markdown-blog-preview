@@ -6,6 +6,8 @@
 
     const refs = app.refs;
     const state = app.state;
+    let pendingExtensionScrollTop = null;
+    let scrollFrame = null;
 
     function rerenderLatestMarkdown() {
         app.render.renderMarkdownToPreview(state.latestMarkdownHtml);
@@ -93,18 +95,21 @@
     });
 
     refs.previewWrapper.addEventListener("scroll", () => {
-        if (state.syncingFromExtension) {
+        if (pendingExtensionScrollTop !== null && Math.abs(refs.previewWrapper.scrollTop - pendingExtensionScrollTop) < 1) {
+            pendingExtensionScrollTop = null;
             return;
         }
-        const scrollTop = refs.previewWrapper.scrollTop;
-        const scrollHeight = refs.previewWrapper.scrollHeight;
-        const clientHeight = refs.previewWrapper.clientHeight;
-        const denominator = scrollHeight - clientHeight;
-        if (denominator <= 0) {
+        pendingExtensionScrollTop = null;
+        if (scrollFrame !== null) {
             return;
         }
-        const scrollPercent = scrollTop / denominator;
-        postCommand("scroll", scrollPercent);
+        scrollFrame = requestAnimationFrame(() => {
+            scrollFrame = null;
+            const denominator = refs.previewWrapper.scrollHeight - refs.previewWrapper.clientHeight;
+            if (denominator > 0) {
+                postCommand("scroll", Math.min(1, Math.max(0, refs.previewWrapper.scrollTop / denominator)));
+            }
+        });
     });
 
     // ===== 扩展消息 =====
@@ -112,11 +117,16 @@
         const message = event.data;
         switch (message.command) {
             case "scroll": {
-                state.syncingFromExtension = true;
-                refs.previewWrapper.scrollTo(0, refs.previewInfo.clientHeight * message.data);
-                requestAnimationFrame(() => {
-                    state.syncingFromExtension = false;
-                });
+                if (typeof message.data !== "number" || !Number.isFinite(message.data)) {
+                    break;
+                }
+                if (scrollFrame !== null) {
+                    cancelAnimationFrame(scrollFrame);
+                    scrollFrame = null;
+                }
+                const maxScrollTop = Math.max(0, refs.previewWrapper.scrollHeight - refs.previewWrapper.clientHeight);
+                pendingExtensionScrollTop = maxScrollTop * Math.min(1, Math.max(0, message.data));
+                refs.previewWrapper.scrollTo(0, pendingExtensionScrollTop);
                 break;
             }
             case "renderMarkdown": {

@@ -114,7 +114,7 @@
     "watch-tests": "tsc -p . -w --outDir out",
     "pretest": "npm run compile-tests && npm run compile && npm run lint",
     "lint": "eslint src --ext .ts",
-    "test": "node ./out/test/runTest.js",
+    "test": "node --test src/test/webview.test.js && node ./out/test/runTest.js",
     "vsix": "vsce package --no-dependencies",
     "publish": "npm run vsix",
     "publish:marketplace": "vsce publish --no-dependencies"

@@ -205,6 +205,39 @@ test("SVG mode migrates the old checkbox state and is locked during upload", () 
     dom.window.close();
 });
 
+test("settings controls are keyboard-focusable and disabled uploads cannot be activated", () => {
+    const dom = new JSDOM(fs.readFileSync(path.join(htmlPath, "webview.html"), "utf8"), { runScripts: "outside-only" });
+    const { window } = dom;
+    const messages = [];
+    window.acquireVsCodeApi = () => ({
+        getState: () => ({}),
+        setState() {},
+        postMessage: (message) => messages.push(message)
+    });
+    for (const script of ["webview-main.js", "webview-render-style.js", "webview-render-transform.js",
+        "webview-render-options.js", "webview-render.js", "webview-events.js"]) {
+        window.eval(fs.readFileSync(path.join(htmlPath, script), "utf8"));
+    }
+
+    for (const select of window.document.querySelectorAll(".settings select")) {
+        assert.equal(select.tabIndex, 0);
+    }
+    const { state, setUploadButtonEnabled } = window.mdbpApp;
+    const upload = window.document.getElementById("upload-images");
+    const copy = window.document.getElementById("copy");
+    assert.equal(upload.tagName, "BUTTON");
+    assert.equal(copy.tagName, "BUTTON");
+    state.isImageHostEnabled = true;
+    state.selectedImageHostId = "host";
+    setUploadButtonEnabled(false);
+    upload.click();
+    assert.equal(messages.some((message) => message.command === "uploadImages"), false);
+    setUploadButtonEnabled(true);
+    upload.click();
+    assert.ok(messages.some((message) => message.command === "uploadImages" && message.data.hostId === "host"));
+    dom.window.close();
+});
+
 test("failed image upload cancels pending draft publication", () => {
     const handlers = {};
     const messages = [];

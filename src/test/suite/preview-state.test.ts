@@ -1,6 +1,57 @@
 import * as assert from "assert";
+import * as path from "path";
 import * as vscode from "vscode";
 import { BlogView } from "../../BlogPreviewWebview";
+
+suite("Preview controls", () => {
+    test("follow live theme colors without VS Code internal resources", async function () {
+        this.timeout(20000);
+        const root = path.resolve(__dirname, "../../..");
+        const panel = vscode.window.createWebviewPanel("themeTest", "Theme Test", vscode.ViewColumn.Beside, {
+            enableScripts: true,
+            localResourceRoots: [vscode.Uri.file(root)]
+        });
+        const preview: BlogView = Object.create(BlogView.prototype);
+        Object.assign(preview, { context: { extensionPath: root }, view: panel });
+
+        try {
+            const result = new Promise<{ initial: string; expected: string; select: string; button: string }>((resolve, reject) => {
+                const timer = setTimeout(() => reject(new Error("主题检查超时")), 10000);
+                panel.webview.onDidReceiveMessage((message: { command: string; data: { initial: string; expected: string; select: string; button: string } }) => {
+                    if (message.command === "themeProbe") {
+                        clearTimeout(timer);
+                        resolve(message.data);
+                    }
+                });
+            });
+            preview.initializeWebviewHtml();
+            panel.webview.html = panel.webview.html.replace("</body>", `<script>
+                window.addEventListener("load", () => {
+                    const select = document.getElementById("theme");
+                    const button = document.getElementById("copy");
+                    const reference = document.createElement("span");
+                    reference.style.backgroundColor = "var(--vscode-dropdown-background)";
+                    document.body.appendChild(reference);
+                    const initial = getComputedStyle(select).backgroundColor;
+                    const expected = getComputedStyle(reference).backgroundColor;
+                    document.documentElement.style.setProperty("--vscode-dropdown-background", "#123456");
+                    document.documentElement.style.setProperty("--vscode-button-background", "#654321");
+                    window.mdbpApp.vscode.postMessage({
+                        command: "themeProbe",
+                        data: { initial, expected, select: getComputedStyle(select).backgroundColor, button: getComputedStyle(button).backgroundColor }
+                    });
+                });
+            </script></body>`);
+            const colors = await result;
+            assert.strictEqual(colors.initial, colors.expected);
+            assert.notStrictEqual(colors.initial, "rgba(0, 0, 0, 0)");
+            assert.strictEqual(colors.select, "rgb(18, 52, 86)");
+            assert.strictEqual(colors.button, "rgb(101, 67, 33)");
+        } finally {
+            panel.dispose();
+        }
+    });
+});
 
 suite("Preview image host state", () => {
     test("retains the saved watermark until its styles are available", () => {

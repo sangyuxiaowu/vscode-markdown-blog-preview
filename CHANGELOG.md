@@ -4,6 +4,12 @@ All notable changes to the "markdown-blog-preview" extension will be documented 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [1.7.1] - 2026-12-26
+
+- 预览设置栏改用 VS Code 公开的主题颜色，继续跟随明暗和高对比度主题
+- 改善设置控件的键盘操作和禁用状态
+- 增加自动化测试与发布流程
+
 ## [1.7.0] - 2026-12-26
 
 - 新增本地 SVG 的 PNG/JPG 转换上传方式，保留原图和正文引用

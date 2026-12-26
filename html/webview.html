@@ -3,12 +3,8 @@
 
 <head>
     <title>Markdown Blog Preview</title>
-    <meta name="viewport" content="width=device-width">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta charset="utf-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="renderer" content="webkit">
-    <!-- 引入VSCode的样式 -->
-    <link rel="stylesheet" type="text/css" href="[insert-vscode-approot]/out/vs/workbench/workbench.desktop.main.css">
     <style>
         :root {
             --settings-height: 128px;
@@ -18,13 +14,30 @@
             margin: 0;
             color: var(--vscode-foreground);
             background-color: var(--vscode-editor-background);
+            font-family: var(--vscode-font-family, sans-serif);
+            font-size: var(--vscode-font-size, 13px);
             overflow: hidden;
         }
 
-        select.monaco-select-box {
+        body.vscode-dark,
+        body.vscode-high-contrast {
+            color-scheme: dark;
+        }
+
+        body.vscode-light,
+        body.vscode-high-contrast-light {
+            color-scheme: light;
+        }
+
+        .settings select {
             background-color: var(--vscode-dropdown-background);
             color: var(--vscode-dropdown-foreground);
-            border-color: var(--vscode-dropdown-border);
+            border: 1px solid var(--vscode-dropdown-border, var(--vscode-contrastBorder, transparent));
+            border-radius: 2px;
+            box-sizing: border-box;
+            font: inherit;
+            height: 24px;
+            padding: 1px 3px;
             width: 90px;
         }
 
@@ -34,14 +47,34 @@
             font-size: 13px;
         }
 
-        .monaco-button {
+        .settings-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
             color: var(--vscode-button-foreground);
             background-color: var(--vscode-button-background);
+            border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, transparent));
+            border-radius: 2px;
+            box-sizing: border-box;
+            cursor: pointer;
+            font: inherit;
+            min-height: 24px;
+            padding: 3px 10px;
+            white-space: nowrap;
         }
 
-        .monaco-button:hover {
+        .settings-button:hover:not(:disabled) {
             color: var(--vscode-button-foreground);
             background-color: var(--vscode-button-hoverBackground);
+        }
+
+        .settings :is(select, button, input):focus-visible {
+            outline: 1px solid var(--vscode-focusBorder);
+            outline-offset: 1px;
+        }
+
+        .settings input[type="checkbox"] {
+            accent-color: var(--vscode-checkbox-background, var(--vscode-focusBorder));
         }
 
         .settings {
@@ -52,16 +85,9 @@
             top: 0;
             z-index: 10;
             background: var(--vscode-editor-background);
-            border-bottom: inset 1px rgb(0 0 0 / 10%);
+            border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent));
             max-height: 60vh;
             overflow-y: auto;
-        }
-
-        .settings .monaco-button {
-            width: auto;
-            margin: 0;
-            padding: 4px 10px;
-            white-space: nowrap;
         }
 
         .settings-body {
@@ -186,13 +212,12 @@
         <div class="settings-row">
             <div class="settings-item">
                 <label for="theme">主题</label>
-                <select id="theme" title="选择主题" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
-                    tabindex="-1" data-focusable="true">
+                <select id="theme" title="选择主题">
                 </select>
             </div>
             <div class="settings-item">
                 <label for="accent-color">强调色</label>
-                <select id="accent-color" title="选择正文强调色" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target">
+                <select id="accent-color" title="选择正文强调色">
                     <option value="default">主题默认</option>
                     <option value="#1d4e89">商务蓝</option>
                     <option value="#2e6a4c">自然绿</option>
@@ -205,8 +230,7 @@
             </div>
             <div class="settings-item">
                 <label for="font-size">字号</label>
-                <select title="选择字体大小" id="font-size" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
-                    tabindex="-1" data-focusable="true">
+                <select title="选择字体大小" id="font-size">
                     <option value="14" style="font-size: 14px;">14px 稍小</option>
                     <option value="15" style="font-size: 15px;" selected>15px 默认</option>
                     <option value="16" style="font-size: 16px;">16px 稍大</option>
@@ -215,23 +239,21 @@
             </div>
             <div class="settings-item">
                 <label for="font-family">字体</label>
-                <select id="font-family" title="选择字体" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
-                    tabindex="-1" data-focusable="true">
+                <select id="font-family" title="选择字体">
                     <option value="sans" selected>无衬线</option>
                     <option value="serif">衬线</option>
                 </select>
             </div>
             <div class="settings-item">
                 <label for="code-theme">代码主题</label>
-                <select id="code-theme" title="选择代码主题" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
-                    tabindex="-1" data-focusable="true">
+                <select id="code-theme" title="选择代码主题">
                 </select>
             </div>
         </div>
         <div class="settings-row">
             <div class="settings-item">
                 <label for="svg-image-mode">本地 SVG</label>
-                <select id="svg-image-mode" title="转 PNG/JPG 在上传图片时处理；内嵌 SVG 可能被公众号过滤" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target">
+                <select id="svg-image-mode" title="转 PNG/JPG 在上传图片时处理；内嵌 SVG 可能被公众号过滤">
                     <option value="upload">直接上传 SVG</option>
                     <option value="inline">内嵌 SVG</option>
                     <option value="png">转 PNG 后上传</option>
@@ -256,27 +278,19 @@
             <div id="image-host-row">
                 <div class="settings-item">
                     <label for="image-host">图床</label>
-                    <select id="image-host" title="选择图床" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
-                            tabindex="-1" data-focusable="true">
+                    <select id="image-host" title="选择图床">
                     </select>
                 </div>
                 <div class="settings-item">
                     <label for="watermark-style">水印</label>
-                    <select id="watermark-style" title="选择水印样式" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
-                            tabindex="-1" data-focusable="true">
+                    <select id="watermark-style" title="选择水印样式">
                     </select>
                 </div>
-                <a class="monaco-button monaco-text-button" id="upload-images" tabindex="0" role="button" title="上传本地图片">
-                    <div class="monaco-button-label">上传图片</div>
-                </a>
-                <a class="monaco-button monaco-text-button" id="upload-wx-draft" tabindex="0" role="button" title="上传微信草稿">
-                    <div class="monaco-button-label">上传草稿</div>
-                </a>
+                <button type="button" class="settings-button" id="upload-images" title="上传本地图片">上传图片</button>
+                <button type="button" class="settings-button" id="upload-wx-draft" title="上传微信草稿">上传草稿</button>
             </div>
             <div class="settings-item">
-                <a class="monaco-button monaco-text-button" id="copy" tabindex="0" role="button" title="点击复制">
-                    <div class="monaco-button-label">复制</div>
-                </a>
+                <button type="button" class="settings-button" id="copy" title="点击复制">复制</button>
             </div>
         </div>
 

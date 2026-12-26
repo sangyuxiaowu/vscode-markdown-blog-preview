@@ -212,7 +212,6 @@ class BlogView{
                 localResourceRoots: [
                     vscode.Uri.file(path.join(context.extensionPath, "html")), // 插件的 html 文件夹
                     vscode.Uri.file(path.join(context.extensionPath, "dist")),
-                    vscode.Uri.file(vscode.env.appRoot), // vscode 自身的资源
                     vscode.Uri.file(this.currentWorkspacePath) // 当前工作目录
                 ]
             }
@@ -239,12 +238,8 @@ class BlogView{
         const html: string = fs.readFileSync(path.join(this.getHtmlAssetPath(
             "webview.html"))).toString("utf-8");
 
-        const appRoot = this.view.webview.asWebviewUri(
-            vscode.Uri.file(vscode.env.appRoot)
-        );
         this.view.webview.html = html
-            .replace(/<insert-vscode-resource\/>/g, loadingScriptHtml.join("\r\n"))
-            .replace(/\[insert-vscode-approot\]/g,`${appRoot}`);
+            .replace(/<insert-vscode-resource\/>/g, loadingScriptHtml.join("\r\n"));
     }
     registerDisposables() {
         this.view.onDidDispose(

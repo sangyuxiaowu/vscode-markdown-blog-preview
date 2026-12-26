@@ -294,7 +294,7 @@ suite("Inline SVG", () => {
         this.timeout(20000);
         const panel = vscode.window.createWebviewPanel("svgTest", "SVG Test", vscode.ViewColumn.Beside, {
             enableScripts: true,
-            localResourceRoots: [vscode.Uri.file(root), vscode.Uri.file(vscode.env.appRoot)]
+            localResourceRoots: [vscode.Uri.file(root)]
         });
         const preview: BlogView = Object.create(BlogView.prototype);
         Object.assign(preview, {

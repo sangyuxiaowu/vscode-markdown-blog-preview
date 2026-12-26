@@ -59,7 +59,7 @@
         if (!styleText) {
             return;
         }
-        target.style.cssText = `${target.style.cssText}; ${styleText}`;
+        target.style.cssText = `${target.style.cssText} ${styleText}`;
     }
 
     // 直接应用样式对象到元素
@@ -170,6 +170,25 @@
         });
     }
 
+    function applyAccentColor(root) {
+        const mode = app.state.accentColorMode;
+        const color = mode === "custom" ? app.state.customAccentColor : mode;
+        if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) {
+            return;
+        }
+
+        root.querySelectorAll("blockquote, blockquote p, h1, h2, h3, h4, h5, h6, a, strong, [data-mdbp-link-text]").forEach((node) => {
+            if (node.closest("pre, code, svg")) {
+                return;
+            }
+            node.style.color = color;
+            if (node.matches("blockquote, h1, h2, h3, h4, h5, h6") &&
+                (node.style.border || node.style.borderLeft || node.style.borderBottom)) {
+                node.style.borderColor = color;
+            }
+        });
+    }
+
     // 将主题、字号、字体等样式全部转换为内联样式，生成最终可复制 DOM
     function applyInlineThemeAndTypography(container, options = {}) {
         const theme = getResolvedTheme(options.themeId);
@@ -201,6 +220,7 @@
         applyThemeElementStyles(root, theme?.elementStyles);
         applyCodeFontFamily(root, theme);
         applyCodeThemeStyles(root, options.codeThemeId);
+        applyAccentColor(root);
 
         return root;
     }

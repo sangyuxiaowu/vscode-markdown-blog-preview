@@ -17,8 +17,27 @@
         app.vscode.postMessage({ command, data });
     }
 
+    function updateAccentControls(settings) {
+        const mode = typeof settings?.mode === "string" ? settings.mode : "default";
+        const customColor = /^#[0-9a-f]{6}$/i.test(settings?.customColor) ? settings.customColor : "#1d4e89";
+        refs.accentColorSelect.value = mode;
+        state.accentColorMode = refs.accentColorSelect.value || "default";
+        state.customAccentColor = customColor;
+        refs.customAccentColor.value = customColor;
+        refs.customAccentColor.hidden = state.accentColorMode !== "custom";
+        app.syncSettingsHeight();
+    }
+
+    function saveAccentColor() {
+        postCommand("selectAccentColor", {
+            mode: state.accentColorMode,
+            customColor: state.customAccentColor
+        });
+    }
+
     // ===== UI 事件 =====
     refs.fontSizeSelect.addEventListener("change", () => {
+        state.fontSizeManuallySelected = true;
         app.render.applyFontSize(refs.fontSizeSelect.value);
     });
 
@@ -38,6 +57,18 @@
         rerenderLatestMarkdown();
         postCommand("selectCodeTheme", state.selectedCodeThemeId);
     });
+
+    refs.accentColorSelect.addEventListener("change", () => {
+        updateAccentControls({ mode: refs.accentColorSelect.value, customColor: state.customAccentColor });
+        rerenderLatestMarkdown();
+        saveAccentColor();
+    });
+
+    refs.customAccentColor.addEventListener("input", () => {
+        state.customAccentColor = refs.customAccentColor.value;
+        rerenderLatestMarkdown();
+    });
+    refs.customAccentColor.addEventListener("change", saveAccentColor);
 
     refs.linkReferenceCheckbox.addEventListener("change", () => {
         state.linkReferenceOverrides[state.selectedThemeId] = refs.linkReferenceCheckbox.checked;
@@ -147,6 +178,7 @@
                     break;
                 }
 
+                updateAccentControls(payload?.accentColorSettings);
                 app.render.setThemeOptions(
                     Array.isArray(payload?.themes) ? payload.themes : [],
                     typeof payload?.selectedThemeId === "string" ? payload.selectedThemeId : undefined
@@ -197,6 +229,7 @@
 
     // ===== 初始化 =====
     app.render.applyTheme("default");
+    updateAccentControls({ mode: state.accentColorMode, customColor: state.customAccentColor });
     app.syncSettingsHeight();
     refs.inlineSvgCheckbox.checked = state.inlineSvg;
     postCommand("setInlineSvg", state.inlineSvg);

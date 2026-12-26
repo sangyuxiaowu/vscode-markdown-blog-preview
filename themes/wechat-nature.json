@@ -1,0 +1,71 @@
+{
+  "name": "微信·清新自然",
+  "contentStyle": {
+    "color": "#30443a",
+    "line-height": "1.95"
+  },
+  "inlineCodeStyle": {
+    "color": "#08713f",
+    "background": "#edf6ef"
+  },
+  "elementStyles": {
+    "h1": {
+      "color": "#075e34",
+      "font-size": "1.7em",
+      "text-align": "center",
+      "background": "#eff8ef",
+      "border": "2px solid #64ad7d",
+      "border-radius": "36px 8px",
+      "padding": "0.85em 0.7em",
+      "margin": "1.4em 0 1.1em"
+    },
+    "h2": {
+      "color": "#08713f",
+      "font-size": "1.25em",
+      "display": "table",
+      "background": "#eff8ef",
+      "border-left": "5px solid #38a263",
+      "border-radius": "0 18px 18px 0",
+      "padding": "0.55em 1.1em 0.55em 0.75em",
+      "margin": "1.8em 0 0.8em"
+    },
+    "h3": {
+      "color": "#08713f",
+      "font-size": "1.1em",
+      "border-bottom": "1px dashed #9ac8a5",
+      "padding-bottom": "0.3em",
+      "margin": "1.5em 0 0.7em"
+    },
+    "p": {
+      "margin": "1.3em 0",
+      "letter-spacing": "0.04em"
+    },
+    "blockquote": {
+      "border-top": "1px solid #acd1b3",
+      "border-right": "1px solid #acd1b3",
+      "border-bottom": "1px solid #acd1b3",
+      "border-left": "6px solid #38a263",
+      "border-radius": "12px",
+      "background": "#f2f9f0",
+      "color": "#496653",
+      "padding": "0.8em 1.1em"
+    },
+    "a": {
+      "color": "#08713f"
+    },
+    "strong": {
+      "color": "#08713f",
+      "background": "#edf7e9",
+      "padding": "0 0.15em"
+    },
+    "th": {
+      "background": "#edf6ef"
+    },
+    "figure": {
+      "margin": "1.5em 0"
+    },
+    "img": {
+      "border-radius": "12px"
+    }
+  }
+}

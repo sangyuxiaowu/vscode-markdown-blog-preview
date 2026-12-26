@@ -5,10 +5,13 @@
     const refs = {
         previewWrapper: document.getElementsByClassName("preview-wrapper")[0],
         previewInfo: document.getElementsByClassName("preview")[0],
+        settings: document.querySelector(".settings"),
         fontSizeSelect: document.getElementById("font-size"),
         fontFamilySelect: document.getElementById("font-family"),
         themeSelect: document.getElementById("theme"),
         codeThemeSelect: document.getElementById("code-theme"),
+        accentColorSelect: document.getElementById("accent-color"),
+        customAccentColor: document.getElementById("accent-color-custom"),
         imageHostRow: document.getElementById("image-host-row"),
         imageHostSelect: document.getElementById("image-host"),
         watermarkStyleSelect: document.getElementById("watermark-style"),
@@ -32,6 +35,10 @@
         currentCodeThemes: [],
         selectedThemeId: "default",
         selectedCodeThemeId: "default",
+        defaultFontSize: refs.fontSizeSelect.value,
+        fontSizeManuallySelected: false,
+        accentColorMode: "default",
+        customAccentColor: "#1d4e89",
         currentWatermarkStyles: [],
         selectedImageHostId: initialState.selectedImageHostId || "",
         selectedWatermarkStyleId: initialState.selectedWatermarkStyleId || "",
@@ -98,7 +105,11 @@
     }
 
     function syncSettingsHeight() {
-        document.documentElement.style.setProperty("--settings-height", refs.imageHostRow.style.display === "flex" ? "128px" : "92px");
+        document.documentElement.style.setProperty("--settings-height", `${Math.ceil(refs.settings.getBoundingClientRect().height)}px`);
+    }
+    window.addEventListener("resize", syncSettingsHeight);
+    if (typeof ResizeObserver === "function") {
+        new ResizeObserver(syncSettingsHeight).observe(refs.settings);
     }
 
     function isWechatTheme(themeId) {

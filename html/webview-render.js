@@ -10,6 +10,16 @@
         app.state.selectedThemeId = themeId;
         const theme = app.renderStyle.getResolvedTheme(themeId);
 
+        if (!app.state.fontSizeManuallySelected) {
+            const preferred = String(app.findThemeById(themeId)?.defaultFontSize || app.state.defaultFontSize);
+            if (Array.from(app.refs.fontSizeSelect.options).some((option) => option.value === preferred)) {
+                app.refs.fontSizeSelect.value = preferred;
+            } else {
+                console.warn(`主题默认字号 ${preferred} 不在可选范围内`);
+                app.refs.fontSizeSelect.value = app.state.defaultFontSize;
+            }
+        }
+
         const previewStyle = app.renderStyle.normalizeStyleObject(theme?.previewStyle);
         Object.assign(app.refs.previewInfo.style, previewStyle);
         app.syncWxDraftButton();

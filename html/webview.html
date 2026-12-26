@@ -70,12 +70,28 @@
         .settings-row {
             display: flex;
             gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        #theme {
+            width: 140px;
+        }
+
+        #accent-color-custom {
+            width: 36px;
+            height: 24px;
+            margin-left: 6px;
+            padding: 0;
         }
 
         .settings-item {
             flex: 1;
             display: flex;
             align-items: center;
+        }
+
+        .settings-item > label {
+            white-space: nowrap;
         }
 
         #image-host-row {
@@ -159,6 +175,21 @@
                 <select id="theme" title="选择主题" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target"
                     tabindex="-1" data-focusable="true">
                 </select>
+            </div>
+        </div>
+        <div class="settings-row">
+            <div class="settings-item">
+                <label for="accent-color">强调色</label>
+                <select id="accent-color" title="选择正文强调色" class="monaco-select-box monaco-select-box-dropdown-padding setting-control-focus-target">
+                    <option value="default">主题默认</option>
+                    <option value="#1d4e89">商务蓝</option>
+                    <option value="#2e6a4c">自然绿</option>
+                    <option value="#8b4e2f">复古棕</option>
+                    <option value="#b63434">中国红</option>
+                    <option value="#704b88">优雅紫</option>
+                    <option value="custom">自定义</option>
+                </select>
+                <input id="accent-color-custom" type="color" value="#1d4e89" title="自定义正文强调色" aria-label="自定义正文强调色" hidden>
             </div>
         </div>
         <div class="settings-row">

@@ -29,6 +29,7 @@ interface ThemeConfigItem {
     elementStyles?: Record<string, Record<string, string>>;
     contentFontSans?: string;
     contentFontSerif?: string;
+    defaultFontSize?: number;
     fixedCodeFont?: string;
     inlineCodeStyle?: Record<string, string>;
     contentCss?: string;
@@ -51,6 +52,11 @@ interface ImageHostInfo {
 interface WatermarkStyleInfo {
     id: string;
     name: string;
+}
+
+interface AccentColorSettings {
+    mode: string;
+    customColor: string;
 }
 
 interface UploadedImageInfo {
@@ -88,6 +94,7 @@ const SELECTED_THEME_STORAGE_KEY = "mdbp.selectedThemeId";
 const SELECTED_CODE_THEME_STORAGE_KEY = "mdbp.selectedCodeThemeId";
 const SELECTED_IMAGE_HOST_STORAGE_KEY = "mdbp.selectedImageHostId";
 const SELECTED_WATERMARK_STYLE_STORAGE_KEY = "mdbp.selectedWatermarkStyleId";
+const ACCENT_COLOR_STORAGE_KEY = "mdbp.accentColorSettings";
 
 hljs.registerLanguage("bash", bash);
 hljs.registerLanguage("sh", bash);
@@ -139,6 +146,7 @@ class BlogView{
     selectedCodeThemeId: string = "default";
     selectedImageHostId: string = "";
     selectedWatermarkStyleId: string = "";
+    accentColorSettings: AccentColorSettings = { mode: "default", customColor: "#1d4e89" };
     inlineSvg: boolean = false;
     inlineSvgReadErrors: Set<string> = new Set();
     availableImageHosts: ImageHostInfo[] = [];
@@ -161,6 +169,15 @@ class BlogView{
         this.selectedCodeThemeId = context.workspaceState.get<string>(SELECTED_CODE_THEME_STORAGE_KEY, "default");
         this.selectedImageHostId = context.workspaceState.get<string>(SELECTED_IMAGE_HOST_STORAGE_KEY, "");
         this.selectedWatermarkStyleId = context.workspaceState.get<string>(SELECTED_WATERMARK_STYLE_STORAGE_KEY, "");
+        const savedAccentColor = context.workspaceState.get<unknown>(ACCENT_COLOR_STORAGE_KEY);
+        if (savedAccentColor !== undefined) {
+            const settings = this.parseAccentColorSettings(savedAccentColor);
+            if (settings) {
+                this.accentColorSettings = settings;
+            } else {
+                console.warn("保存的强调色设置无效");
+            }
+        }
 
         // 获取当前工作目录或编辑文件的路径
         this.currentWorkspacePath = vscode.workspace.workspaceFolders?.[0].uri.fsPath || "";
@@ -567,6 +584,17 @@ class BlogView{
         return value as Record<string, unknown>;
     }
 
+    parseAccentColorSettings(value: unknown): AccentColorSettings | undefined {
+        const settings = this.toRecord(value);
+        const { mode, customColor } = settings;
+        if (typeof mode !== "string" ||
+            (mode !== "default" && mode !== "custom" && !/^#[0-9a-f]{6}$/i.test(mode)) ||
+            typeof customColor !== "string" || !/^#[0-9a-f]{6}$/i.test(customColor)) {
+            return undefined;
+        }
+        return { mode, customColor };
+    }
+
     pushThemeConfigs() {
         const themes = this.loadThemeConfigs();
         const codeThemes = this.loadCodeThemeConfigs();
@@ -590,7 +618,8 @@ class BlogView{
                 themes,
                 selectedThemeId: activeThemeId,
                 codeThemes,
-                selectedCodeThemeId: activeCodeThemeId
+                selectedCodeThemeId: activeCodeThemeId,
+                accentColorSettings: this.accentColorSettings
             }
         });
     }
@@ -733,6 +762,12 @@ class BlogView{
         const fixedCodeFont = typeof config.fixedCodeFont === "string" && config.fixedCodeFont.trim()
             ? config.fixedCodeFont.trim()
             : undefined;
+        const defaultFontSize = typeof config.defaultFontSize === "number" && Number.isInteger(config.defaultFontSize) && config.defaultFontSize > 0
+            ? config.defaultFontSize
+            : undefined;
+        if (config.defaultFontSize !== undefined && defaultFontSize === undefined) {
+            console.warn(`主题 ${name} 的默认字号无效`);
+        }
         const inlineCodeStyle = this.normalizeStyleMap(config.inlineCodeStyle);
         const contentCss = typeof config.contentCss === "string" ? config.contentCss : undefined;
 
@@ -744,6 +779,7 @@ class BlogView{
             elementStyles,
             contentFontSans,
             contentFontSerif,
+            defaultFontSize,
             fixedCodeFont,
             inlineCodeStyle,
             contentCss
@@ -872,6 +908,19 @@ class BlogView{
                     this.updatePreview();
                 }
                 break;
+            case "selectAccentColor": {
+                const settings = this.parseAccentColorSettings(message.data);
+                if (!settings) {
+                    console.warn("收到无效的强调色设置");
+                    break;
+                }
+                this.accentColorSettings = settings;
+                void this.context.workspaceState.update(ACCENT_COLOR_STORAGE_KEY, settings).then(undefined, (error: unknown) => {
+                    const detail = error instanceof Error ? error.message : String(error);
+                    vscode.window.showErrorMessage(`保存强调色设置失败：${detail}`);
+                });
+                break;
+            }
             case "uploadImages":
                 if (typeof message.data === "string") {
                     void this.uploadImagesToImageHost(message.data, this.selectedWatermarkStyleId);

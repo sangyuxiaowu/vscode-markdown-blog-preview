@@ -1,0 +1,63 @@
+{
+  "name": "微信·简约商务",
+  "contentStyle": {
+    "color": "#273444",
+    "line-height": "1.85"
+  },
+  "inlineCodeStyle": {
+    "color": "#0056b8",
+    "background": "#eef4fa"
+  },
+  "elementStyles": {
+    "h1": {
+      "color": "#003e87",
+      "font-size": "1.8em",
+      "line-height": "1.35",
+      "text-align": "left",
+      "background": "#f0f5fd",
+      "border-left": "8px solid #0056b8",
+      "padding": "0.8em 0.9em",
+      "margin": "1.3em 0 1.1em"
+    },
+    "h2": {
+      "color": "#0056b8",
+      "font-size": "1.3em",
+      "background": "#f0f5fd",
+      "padding": "0.55em 0.8em",
+      "border-left": "5px solid #0056b8",
+      "margin": "1.8em 0 0.8em"
+    },
+    "h3": {
+      "color": "#0056b8",
+      "font-size": "1.1em",
+      "border-bottom": "1px solid #b9cee8",
+      "padding-bottom": "0.3em",
+      "margin": "1.5em 0 0.7em"
+    },
+    "p": {
+      "margin": "1.2em 0",
+      "letter-spacing": "0.03em"
+    },
+    "blockquote": {
+      "border-left": "4px solid #0056b8",
+      "background": "#f0f5fd",
+      "color": "#40536a",
+      "padding": "0.8em 1.1em"
+    },
+    "a": {
+      "color": "#0056b8",
+      "border-bottom": "1px solid #7fa6d4"
+    },
+    "strong": {
+      "color": "#0056b8",
+      "background": "#edf3fb",
+      "padding": "0 0.15em"
+    },
+    "th": {
+      "background": "#eef4fa"
+    },
+    "figure": {
+      "margin": "1.4em 0"
+    }
+  }
+}

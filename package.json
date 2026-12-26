@@ -67,7 +67,11 @@
           "type": "array",
           "default": [
             "themes/default.json",
-            "themes/wechat.json"
+            "themes/wechat.json",
+            "themes/wechat-business.json",
+            "themes/wechat-nature.json",
+            "themes/wechat-warm.json",
+            "themes/wechat-elegant.json"
           ],
           "items": {
             "type": "string"

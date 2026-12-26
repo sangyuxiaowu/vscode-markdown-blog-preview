@@ -1,0 +1,66 @@
+{
+  "name": "微信·复古暖色",
+  "contentStyle": {
+    "color": "#4b3b32",
+    "line-height": "1.9"
+  },
+  "inlineCodeStyle": {
+    "color": "#a14219",
+    "background": "#faf0e7"
+  },
+  "elementStyles": {
+    "h1": {
+      "color": "#8b3919",
+      "font-size": "1.7em",
+      "text-align": "center",
+      "letter-spacing": "0.08em",
+      "background": "#fdf5e9",
+      "border": "3px double #c66d3d",
+      "padding": "0.8em 0.7em",
+      "margin": "1.4em 0 1.1em"
+    },
+    "h2": {
+      "color": "#a14219",
+      "font-size": "1.25em",
+      "display": "table",
+      "text-align": "center",
+      "padding": "0.3em 0.9em 0.45em",
+      "border-bottom": "3px double #c66d3d",
+      "margin": "1.8em auto 0.8em"
+    },
+    "h3": {
+      "color": "#a14219",
+      "font-size": "1.1em",
+      "border-left": "4px solid #c66d3d",
+      "padding-left": "0.7em",
+      "margin": "1.5em 0 0.7em"
+    },
+    "p": {
+      "margin": "1.25em 0",
+      "letter-spacing": "0.04em"
+    },
+    "blockquote": {
+      "border-top": "1px solid #d5b79e",
+      "border-right": "1px solid #d5b79e",
+      "border-bottom": "1px solid #d5b79e",
+      "border-left": "6px double #c66d3d",
+      "background": "#fdf7ed",
+      "color": "#6b5142",
+      "padding": "0.8em 1.1em"
+    },
+    "a": {
+      "color": "#a14219"
+    },
+    "strong": {
+      "color": "#a14219",
+      "background": "#fbf1e1",
+      "padding": "0 0.15em"
+    },
+    "th": {
+      "background": "#faf0e7"
+    },
+    "figure": {
+      "margin": "1.5em 0"
+    }
+  }
+}

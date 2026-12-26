@@ -1,0 +1,92 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    outputs:
+      vsix: ${{ steps.version.outputs.vsix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Validate release version
+        id: version
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const pkg = require('./package.json');
+          const lock = require('./package-lock.json');
+          const tag = process.env.GITHUB_REF_NAME;
+          if (!/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag) ||
+              tag !== `v${pkg.version}` ||
+              lock.version !== pkg.version ||
+              lock.packages[''].version !== pkg.version) {
+            console.error('Release tag, package.json, and package-lock.json must have the same stable version.');
+            process.exit(1);
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `vsix=${pkg.name}-${pkg.version}.vsix\n`);
+          NODE
+      - run: npm ci
+      - name: Test against current VS Code
+        run: xvfb-run -a npm test
+      - name: Package extension
+        run: npm run vsix
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-vsix
+          path: ${{ steps.version.outputs.vsix }}
+          if-no-files-found: error
+
+  marketplace:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-vsix
+      - name: Publish VSIX to Marketplace
+        env:
+          VSIX_PATH: ${{ needs.package.outputs.vsix }}
+        run: npx --no-install vsce publish --oidc --packagePath "$VSIX_PATH"
+
+  github-release:
+    needs: [package, marketplace]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-vsix
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VSIX_PATH: ${{ needs.package.outputs.vsix }}
+        run: gh release create "$GITHUB_REF_NAME" "$VSIX_PATH" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

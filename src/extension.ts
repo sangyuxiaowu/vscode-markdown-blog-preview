@@ -12,25 +12,26 @@ export function activate(context: vscode.ExtensionContext) {
 			blogPreview.updatePreview();
 		})
 	);
+	context.subscriptions.push({ dispose: () => blogPreview?.dispose() });
 
 	// 向 vscode 注册当前文件发生变化时的回调函数
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeTextDocument((e: vscode.TextDocumentChangeEvent) => {
-			if (!blogPreview || blogPreview.isDisposed || !vscode.window.activeTextEditor) {
+			if (!blogPreview || blogPreview.isDisposed || e.contentChanges.length === 0) {
 				return;
 			}
-			if (e.document.languageId === "markdown") {
-				blogPreview.updatePreview();
+			if (e.document === blogPreview.getPreviewDocument()) {
+				blogPreview.schedulePreviewUpdate();
 			}
 		})
 	);
-	// 切换窗口了，如果是 md 的就更新一下
+	// 切换编辑器时更新预览，光标移动不需要重新渲染。
 	context.subscriptions.push(
-		vscode.window.onDidChangeTextEditorSelection((e: vscode.TextEditorSelectionChangeEvent) => {
-			if (!blogPreview || blogPreview.isDisposed || !e.textEditor) {
+		vscode.window.onDidChangeActiveTextEditor((editor) => {
+			if (!blogPreview || blogPreview.isDisposed || !editor) {
 				return;
 			}
-			if ((e.textEditor === vscode.window.activeTextEditor) && e.textEditor.document.languageId === "markdown") {
+			if (editor.document.languageId === "markdown" && editor.document.fileName !== blogPreview.currentEditingFilePath) {
 				blogPreview.updatePreview();
 			}
 		})

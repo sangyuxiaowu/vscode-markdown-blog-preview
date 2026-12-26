@@ -166,6 +166,8 @@ class BlogView{
     // 标记是否正在处理来自预览侧的滚动，避免双向同步抖动
     isApplyingWebviewScroll: boolean = false;
     webviewScrollTimer: ReturnType<typeof setTimeout> | undefined;
+    previewUpdateTimer: ReturnType<typeof setTimeout> | undefined;
+    private readonly disposables: vscode.Disposable[] = [];
     selectedThemeId: string = "default";
     selectedCodeThemeId: string = "default";
     selectedImageHostId: string = "";
@@ -224,7 +226,7 @@ class BlogView{
                 ]
             }
         );
-        this.view.webview.onDidReceiveMessage(this.onDidReceiveMessage, this, this.context.subscriptions);
+        this.view.webview.onDidReceiveMessage(this.onDidReceiveMessage, this, this.disposables);
         this.initialize();
         this.isDisposed = false;
     }
@@ -253,14 +255,19 @@ class BlogView{
         this.view.onDidDispose(
             () => {
                 this.isDisposed = true;
+                clearTimeout(this.previewUpdateTimer);
+                clearTimeout(this.webviewScrollTimer);
                 for (const pending of this.pendingSvgConversions.values()) {
                     clearTimeout(pending.timer);
                     pending.reject(new Error("预览已关闭，无法转换 SVG"));
                 }
                 this.pendingSvgConversions.clear();
+                for (const disposable of this.disposables.splice(0)) {
+                    disposable.dispose();
+                }
             },
             null,
-            this.context.subscriptions
+            this.disposables
         );
 
         vscode.workspace.onDidChangeConfiguration(
@@ -275,9 +282,13 @@ class BlogView{
                 }
             },
             null,
-            this.context.subscriptions
+            this.disposables
         );
     }
+    dispose() {
+        this.view.dispose();
+    }
+
     getHtmlAssetPath(filename: string) {
         return path.join(this.context.extensionPath, "html", filename);
     }
@@ -300,7 +311,22 @@ class BlogView{
         return vscode.workspace.textDocuments.find((document) => document.languageId === "markdown");
     }
 
+    schedulePreviewUpdate() {
+        clearTimeout(this.previewUpdateTimer);
+        this.previewUpdateTimer = setTimeout(() => {
+            this.previewUpdateTimer = undefined;
+            if (!this.isDisposed) {
+                this.updatePreview();
+            }
+        }, 100);
+    }
+
     updatePreview() {
+        clearTimeout(this.previewUpdateTimer);
+        this.previewUpdateTimer = undefined;
+        if (this.isDisposed) {
+            return;
+        }
         const previewDocument = this.getPreviewDocument();
         if (previewDocument === undefined) {
             console.log("活动编辑器无效");
@@ -426,6 +452,9 @@ class BlogView{
     }
 
     async refreshImageHostResources() {
+        if (this.isDisposed) {
+            return;
+        }
         const settings = this.getImageHostSettings();
         if (!settings.enabled) {
             this.availableImageHosts = [];
@@ -439,6 +468,9 @@ class BlogView{
             this.fetchAvailableImageHosts(settings.apiUrl, settings.token),
             this.fetchAvailableWatermarkStyles(settings.apiUrl, settings.token)
         ]);
+        if (this.isDisposed) {
+            return;
+        }
 
         if (hostResult.status === "fulfilled") {
             this.availableImageHosts = hostResult.value;

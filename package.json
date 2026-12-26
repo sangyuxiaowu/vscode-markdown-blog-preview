@@ -3,7 +3,7 @@
   "displayName": "Markdown Blog Preview",
   "description": "Markdown 文章排版神器，多平台支持，可定制 JSON 主题，实时查看效果。",
   "publisher": "sangsq",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "license": "Apache-2.0",
   "icon": "icon/logo.png",
   "repository": {
@@ -128,6 +128,7 @@
     "@vscode/test-electron": "^2.5.2",
     "eslint": "^10.0.1",
     "glob": "^13.0.6",
+    "jsdom": "^26.1.0",
     "mocha": "^11.7.5",
     "ts-loader": "^9.5.4",
     "typescript": "^5.9.3",
@@ -135,6 +136,7 @@
     "webpack-cli": "^6.0.1"
   },
   "dependencies": {
+    "dompurify": "^3.2.7",
     "highlight.js": "^11.11.1",
     "showdown": "^2.1.0",
     "yaml": "^2.8.1"

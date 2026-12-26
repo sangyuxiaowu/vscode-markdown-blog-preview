@@ -181,7 +181,9 @@
 
         // 去除所有 style 和 script 标签
         root.querySelectorAll("style, script").forEach((node) => {
-            node.remove();
+            if (node.tagName.toLowerCase() !== "style" || !node.closest("svg[data-mdbp-inline-svg]")) {
+                node.remove();
+            }
         });
 
         // 根节点追加基础样式，不会复制

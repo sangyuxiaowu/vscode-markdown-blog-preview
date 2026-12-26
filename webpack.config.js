@@ -45,4 +45,16 @@ const extensionConfig = {
     level: "log", // enables logging required for problem matchers
   },
 };
-module.exports = [ extensionConfig ];
+/** @type WebpackConfig */
+const webviewSvgConfig = {
+  target: 'web',
+  mode: 'none',
+  entry: './src/webview-svg.js',
+  output: {
+    path: path.resolve(__dirname, 'dist'),
+    filename: 'webview-svg.js'
+  },
+  devtool: 'nosources-source-map'
+};
+
+module.exports = [ extensionConfig, webviewSvgConfig ];

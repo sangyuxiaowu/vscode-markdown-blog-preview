@@ -4,6 +4,13 @@ All notable changes to the "markdown-blog-preview" extension will be documented 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [1.6.0] - 2026-12-26
+
+- 新增本地 SVG 内嵌 HTML 选项，支持预览和复制时保留 SVG
+- 优化编辑器与预览的双向滚动同步
+- 修复水印选择在样式列表加载前丢失的问题
+- 上传图片失败时停止发布草稿，并提示 SVG 不支持作为封面
+
 ## [1.3.1] - 2026-03-12
 
 - 新增微信公众号草稿上传能力，支持在微信主题下直接新增或更新草稿

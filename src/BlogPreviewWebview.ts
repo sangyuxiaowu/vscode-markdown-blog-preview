@@ -139,6 +139,8 @@ class BlogView{
     selectedCodeThemeId: string = "default";
     selectedImageHostId: string = "";
     selectedWatermarkStyleId: string = "";
+    inlineSvg: boolean = false;
+    inlineSvgReadErrors: Set<string> = new Set();
     availableImageHosts: ImageHostInfo[] = [];
     availableWatermarkStyles: WatermarkStyleInfo[] = [];
 
@@ -147,6 +149,7 @@ class BlogView{
         webviewScripts.push("webview-render-style.js");
         webviewScripts.push("webview-render-transform.js");
         webviewScripts.push("webview-render-options.js");
+        webviewScripts.push("../dist/webview-svg.js");
         webviewScripts.push("webview-render.js");
         webviewScripts.push("webview-events.js");
         return webviewScripts;
@@ -174,6 +177,7 @@ class BlogView{
                 enableScripts: true,
                 localResourceRoots: [
                     vscode.Uri.file(path.join(context.extensionPath, "html")), // 插件的 html 文件夹
+                    vscode.Uri.file(path.join(context.extensionPath, "dist")),
                     vscode.Uri.file(vscode.env.appRoot), // vscode 自身的资源
                     vscode.Uri.file(this.currentWorkspacePath) // 当前工作目录
                 ]
@@ -303,6 +307,24 @@ class BlogView{
                     }
 
                     const normalizedSrc = this.normalizeLocalKey(srcValue);
+                    if (this.inlineSvg && this.isSvgPath(normalizedSrc)) {
+                        const svgUri = this.resolveLocalImagePath(srcValue, previewDocument.fileName);
+                        if (!svgUri) {
+                            continue;
+                        }
+                        try {
+                            const encoded = fs.readFileSync(svgUri.fsPath).toString("base64");
+                            this.inlineSvgReadErrors.delete(svgUri.fsPath);
+                            data = data.replace(imgArr[i], imgArr[i].replace(src[0], `data-mdbp-inline-svg="${encoded}"`));
+                        } catch (error) {
+                            if (!this.inlineSvgReadErrors.has(svgUri.fsPath)) {
+                                this.inlineSvgReadErrors.add(svgUri.fsPath);
+                                const detail = error instanceof Error ? error.message : String(error);
+                                vscode.window.showWarningMessage(`SVG 内嵌失败（${srcValue}）：${detail}`);
+                            }
+                        }
+                        continue;
+                    }
                     const hostedInfo = imageHostData.images[normalizedSrc];
 
                     if (hostedInfo?.imageUrl) {
@@ -844,6 +866,12 @@ class BlogView{
                     this.persistSelectedWatermarkStyle(message.data.trim());
                 }
                 break;
+            case "setInlineSvg":
+                if (typeof message.data === "boolean" && this.inlineSvg !== message.data) {
+                    this.inlineSvg = message.data;
+                    this.updatePreview();
+                }
+                break;
             case "uploadImages":
                 if (typeof message.data === "string") {
                     void this.uploadImagesToImageHost(message.data, this.selectedWatermarkStyleId);
@@ -901,26 +929,34 @@ class BlogView{
 
         if (!settings.enabled) {
             this.showMessage("请先配置 mdbp.imageHost.apiUrl 和 mdbp.imageHost.token", "warning");
+            this.view.webview.postMessage({ command: "uploading", data: false, success: false });
             return;
         }
         if (!activeHostId) {
             this.showMessage("请先选择图床", "warning");
+            this.view.webview.postMessage({ command: "uploading", data: false, success: false });
             return;
         }
 
         const previewDocument = this.getPreviewDocument();
         if (!previewDocument) {
             this.showMessage("未找到可上传的 Markdown 文件", "warning");
+            this.view.webview.postMessage({ command: "uploading", data: false, success: false });
             return;
         }
 
         this.view.webview.postMessage({ command: "uploading", data: true });
 
+        let success = false;
         try {
             const parsed = this.parseMarkdownWithFrontMatter(previewDocument.getText());
             const imageHostData = this.getImageHostData(parsed.frontMatter, activeHostId);
             const localImageKeys = this.extractLocalImageKeysFromMarkdown(parsed.body);
             const coverPath = this.extractCoverLocalPath(parsed.frontMatter);
+            if (typeof parsed.frontMatter.cover === "string" && this.isSvgPath(parsed.frontMatter.cover)) {
+                this.showMessage("不支持 SVG 作为封面，请选择其他格式的封面图片", "warning");
+                return;
+            }
             if (coverPath) {
                 localImageKeys.add(this.normalizeLocalKey(coverPath));
             }
@@ -934,6 +970,10 @@ class BlogView{
             const skipped: string[] = [];
             const failed: string[] = [];
             for (const localPath of localImageKeys) {
+                if (this.inlineSvg && this.isSvgPath(localPath)) {
+                    skipped.push(localPath);
+                    continue;
+                }
                 const alreadyUploaded = imageHostData.images[localPath]?.imageUrl;
                 if (alreadyUploaded) {
                     skipped.push(localPath);
@@ -969,7 +1009,10 @@ class BlogView{
             }
 
             if (uploadedNow.length === 0 && failed.length === 0) {
-                this.showMessage("图片已全部上传，无需重复上传", "success");
+                this.showMessage(this.inlineSvg && skipped.some((image) => this.isSvgPath(image))
+                    ? "SVG 已内嵌，其他图片无需上传"
+                    : "图片已全部上传，无需重复上传", "success");
+                success = true;
                 return;
             }
 
@@ -988,11 +1031,12 @@ class BlogView{
             const summary = `上传完成：成功 ${uploadedNow.length}，跳过 ${skipped.length}，失败 ${failed.length}`;
             const failedDetail = failed.length > 0 ? `\n失败详情：${failed.join("; ")}` : "";
             this.showMessage(failed.length > 0 ? `${summary}${failedDetail}` : summary, failed.length > 0 ? "warning" : "success");
+            success = failed.length === 0;
         } catch (error) {
             const errorMessage = error instanceof Error ? error.message : "未知错误";
             this.showMessage(`上传失败：${errorMessage}`, "error");
         } finally {
-            this.view.webview.postMessage({ command: "uploading", data: false });
+            this.view.webview.postMessage({ command: "uploading", data: false, success });
         }
     }
 
@@ -1023,6 +1067,9 @@ class BlogView{
 
         try {
             const parsed = this.parseMarkdownWithFrontMatter(previewDocument.getText());
+            if (typeof parsed.frontMatter.cover === "string" && this.isSvgPath(parsed.frontMatter.cover)) {
+                throw new Error("不支持 SVG 作为封面，请选择其他格式的封面图片");
+            }
             const imageHostData = this.getImageHostData(parsed.frontMatter, this.selectedImageHostId);
             const article = this.buildWxDraftArticle(parsed.frontMatter, parsed.body, normalizedHtml, imageHostData.coverMediaId);
             const existingDraftMediaId = this.getWxDraftMediaId(parsed.frontMatter);
@@ -1302,10 +1349,10 @@ class BlogView{
         let markdownMatch: RegExpExecArray | null;
         while ((markdownMatch = markdownImageRegex.exec(markdownBody)) !== null) {
             const rawTarget = markdownMatch[1].trim();
-            const cleanedTarget = rawTarget
-                .replace(/^<|>$/g, "")
-                .split(/\s+/)[0]
-                .trim();
+            const closingBracket = rawTarget.startsWith("<") ? rawTarget.indexOf(">") : -1;
+            const cleanedTarget = (closingBracket > 0
+                ? rawTarget.slice(1, closingBracket)
+                : rawTarget.split(/\s+/)[0]).trim();
             if (this.isLocalImagePath(cleanedTarget)) {
                 localPaths.add(this.normalizeLocalKey(cleanedTarget));
             }
@@ -1327,6 +1374,10 @@ class BlogView{
             return false;
         }
         return !/^(https?|ftp|data|vscode-resource|vscode-webview-resource):/i.test(imagePath);
+    }
+
+    isSvgPath(imagePath: string): boolean {
+        return /\.svg$/i.test(imagePath.trim().split(/[?#]/, 1)[0]);
     }
 
     extractCoverLocalPath(frontMatter: Record<string, unknown>): string | undefined {

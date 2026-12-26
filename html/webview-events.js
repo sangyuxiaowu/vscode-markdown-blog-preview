@@ -57,6 +57,12 @@
         postCommand("selectWatermarkStyle", state.selectedWatermarkStyleId);
     });
 
+    refs.inlineSvgCheckbox.addEventListener("change", () => {
+        state.inlineSvg = refs.inlineSvgCheckbox.checked;
+        app.updateWebviewState();
+        postCommand("setInlineSvg", state.inlineSvg);
+    });
+
     refs.uploadImagesButton.addEventListener("click", () => {
         if (!state.isImageHostEnabled || !state.selectedImageHostId || refs.uploadImagesButton.hasAttribute("disabled")) {
             return;
@@ -174,9 +180,11 @@
 
                 if (!uploading && state.pendingWxDraftPublish) {
                     state.pendingWxDraftPublish = false;
-                    postCommand("publishWxDraft", {
-                        renderedHtml: state.latestRenderedInlineHtml || app.view.shadowView.innerHTML || ""
-                    });
+                    if (message.success !== false) {
+                        postCommand("publishWxDraft", {
+                            renderedHtml: state.latestRenderedInlineHtml || app.view.shadowView.innerHTML || ""
+                        });
+                    }
                 }
                 break;
             }
@@ -190,4 +198,6 @@
     // ===== 初始化 =====
     app.render.applyTheme("default");
     app.syncSettingsHeight();
+    refs.inlineSvgCheckbox.checked = state.inlineSvg;
+    postCommand("setInlineSvg", state.inlineSvg);
 })();

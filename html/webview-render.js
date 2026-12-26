@@ -50,6 +50,9 @@
         // 图片添加题注
         container.querySelectorAll("img").forEach((img) => {
             app.renderTransform.wrapImageWithCaption(img);
+            if (img.hasAttribute("data-mdbp-inline-svg")) {
+                app.inlineSvg.replaceImage(img);
+            }
         });
 
         const resultRoot = app.renderStyle.applyInlineThemeAndTypography(container);

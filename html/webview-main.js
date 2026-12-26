@@ -12,6 +12,7 @@
         imageHostRow: document.getElementById("image-host-row"),
         imageHostSelect: document.getElementById("image-host"),
         watermarkStyleSelect: document.getElementById("watermark-style"),
+        inlineSvgCheckbox: document.getElementById("inline-svg"),
         uploadImagesButton: document.getElementById("upload-images"),
         uploadWxDraftButton: document.getElementById("upload-wx-draft"),
         linkReferenceCheckbox: document.getElementById("convert-links-to-references"),
@@ -34,6 +35,7 @@
         currentWatermarkStyles: [],
         selectedImageHostId: initialState.selectedImageHostId || "",
         selectedWatermarkStyleId: initialState.selectedWatermarkStyleId || "",
+        inlineSvg: initialState.inlineSvg === true,
         isImageHostEnabled: false,
         isWxDraftUploading: false,
         pendingWxDraftPublish: false,
@@ -67,6 +69,7 @@
         vscode.setState({
             selectedImageHostId: state.selectedImageHostId,
             selectedWatermarkStyleId: state.selectedWatermarkStyleId,
+            inlineSvg: state.inlineSvg,
             linkReferenceOverrides: state.linkReferenceOverrides,
             wechatAdaptationOverrides: state.wechatAdaptationOverrides
         });

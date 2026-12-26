@@ -32,14 +32,14 @@ Markdown 文章排版发布插件，面向公众号、博客、知乎、Bilibili
 如需上传微信公众号草稿：
 
 1. 使用微信主题，并在 front matter 中配置 `title` 与 `cover`。
-2. 在设置中配置 `mdbp.imageHost.apiUrl` 与 `mdbp.imageHost.token`。
+2. 在设置中配置 `mdbp.imageHost.apiUrl`，通过命令面板运行 `Markdown Blog Preview: 设置图床令牌`。
 3. 在预览页选择图床和水印后，点击 `上传草稿`。
 4. 插件会先自动上传正文图片与封面图，再调用草稿接口。
 5. 首次上传成功后会写入 `mdbp.wxDraftMediaId`，后续再次点击会自动走更新逻辑。
 
 如需图床上传：
 
-1. 在设置中配置 `mdbp.imageHost.apiUrl` 与 `mdbp.imageHost.token`。
+1. 在设置中配置 `mdbp.imageHost.apiUrl`，通过命令面板运行 `Markdown Blog Preview: 设置图床令牌`。
 2. 在预览页选择图床，点击 `上传图片`。
 3. 插件会把上传结果写入当前 Markdown 文件的 YAML front matter（按图床 ID 分组）。
 
@@ -185,16 +185,17 @@ Markdown 文章排版发布插件，面向公众号、博客、知乎、Bilibili
 
 ## 图床配置与 YAML 结构
 
-新增配置项：
+在设置中配置服务地址：
 
 ```json
-"mdbp.imageHost.apiUrl": "http://localhost:5269",
-"mdbp.imageHost.token": "your-token"
+"mdbp.imageHost.apiUrl": "http://localhost:5269"
 ```
 
 说明：
 
-- 当上述两项都已配置时，预览页面会显示图床下拉和上传按钮。
+- 通过命令面板运行 `Markdown Blog Preview: 设置图床令牌`，令牌保存在 VS Code 安全存储中。同一服务地址的令牌在工作区之间共用；可通过 `Markdown Blog Preview: 删除图床令牌` 删除。
+- 旧版 `mdbp.imageHost.token` 配置仍可使用；安全存储中的令牌优先。迁移后请手动删除旧版明文配置，避免删除安全存储令牌后回退到旧配置。
+- 配置服务地址和令牌后，预览页面会显示图床下拉和上传按钮。
 - 上传时会扫描正文中的本地图片（Markdown 图片与 HTML `img`）以及 front matter 的 `cover` 字段。
 - 已上传映射会写入 `mdbp.imageHosts.<hostId>`，渲染时若选择对应图床会自动替换为远程 URL。
 

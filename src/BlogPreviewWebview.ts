@@ -5,6 +5,7 @@ import { createHash, randomBytes } from "crypto";
 import { isDeepStrictEqual } from "util";
 import * as YAML from "yaml";
 import { parseFragment, DefaultTreeAdapterMap } from "parse5";
+import { getImageHostApiUrl, getImageHostSecretKey, getImageHostSettings } from "./imageHostCredentials";
 const hljs = require("highlight.js/lib/core");
 const bash = require("highlight.js/lib/languages/bash");
 const c = require("highlight.js/lib/languages/c");
@@ -168,6 +169,8 @@ class BlogView{
     webviewScrollTimer: ReturnType<typeof setTimeout> | undefined;
     previewUpdateTimer: ReturnType<typeof setTimeout> | undefined;
     private readonly disposables: vscode.Disposable[] = [];
+    private imageHostStateRevision = 0;
+    private imageHostResourcesRevision = 0;
     selectedThemeId: string = "default";
     selectedCodeThemeId: string = "default";
     selectedImageHostId: string = "";
@@ -285,6 +288,12 @@ class BlogView{
             null,
             this.disposables
         );
+        this.context.secrets.onDidChange((event) => {
+            const apiUrl = getImageHostApiUrl();
+            if (apiUrl && event.key === getImageHostSecretKey(apiUrl)) {
+                void this.refreshImageHostResources();
+            }
+        }, null, this.disposables);
     }
     dispose() {
         this.view.dispose();
@@ -410,7 +419,7 @@ class BlogView{
             data = this.highlightCodeBlocksInHtml(data);
         }
 
-        this.pushImageHostState();
+        void this.pushImageHostState();
 
         this.view.webview.postMessage({
             command: "renderMarkdown", data: data
@@ -418,18 +427,24 @@ class BlogView{
     }
 
     getImageHostSettings() {
-        const config = vscode.workspace.getConfiguration("mdbp");
-        const apiUrl = (config.get<string>("imageHost.apiUrl", "") || "").trim().replace(/\/$/, "");
-        const token = (config.get<string>("imageHost.token", "") || "").trim();
-        return {
-            apiUrl,
-            token,
-            enabled: Boolean(apiUrl && token)
-        };
+        return getImageHostSettings(this.context.secrets);
     }
 
-    pushImageHostState() {
-        const settings = this.getImageHostSettings();
+    async pushImageHostState(knownSettings?: { enabled: boolean }) {
+        const revision = this.imageHostStateRevision = (this.imageHostStateRevision ?? 0) + 1;
+        let settings: { enabled: boolean };
+        try {
+            settings = knownSettings ?? await this.getImageHostSettings();
+        } catch {
+            if (this.isDisposed || revision !== this.imageHostStateRevision) {
+                return;
+            }
+            void vscode.window.showErrorMessage("读取图床令牌失败，请检查 VS Code 安全存储");
+            settings = { enabled: false };
+        }
+        if (this.isDisposed || revision !== this.imageHostStateRevision) {
+            return;
+        }
         const activeHostId = this.availableImageHosts.some((host) => host.id === this.selectedImageHostId)
             ? this.selectedImageHostId
             : (this.availableImageHosts[0]?.id || "");
@@ -439,6 +454,7 @@ class BlogView{
 
         if (activeHostId !== this.selectedImageHostId) {
             this.persistSelectedImageHost(activeHostId);
+            return;
         }
         this.view.webview.postMessage({
             command: "updateImageHosts",
@@ -456,11 +472,28 @@ class BlogView{
         if (this.isDisposed) {
             return;
         }
-        const settings = this.getImageHostSettings();
+        const revision = this.imageHostResourcesRevision = (this.imageHostResourcesRevision ?? 0) + 1;
+        this.imageHostStateRevision = (this.imageHostStateRevision ?? 0) + 1;
+        let settings: Awaited<ReturnType<BlogView["getImageHostSettings"]>>;
+        try {
+            settings = await this.getImageHostSettings();
+        } catch {
+            if (this.isDisposed || revision !== this.imageHostResourcesRevision) {
+                return;
+            }
+            this.availableImageHosts = [];
+            this.availableWatermarkStyles = [];
+            void this.pushImageHostState({ enabled: false });
+            void vscode.window.showErrorMessage("读取图床令牌失败，请检查 VS Code 安全存储");
+            return;
+        }
+        if (this.isDisposed || revision !== this.imageHostResourcesRevision) {
+            return;
+        }
         if (!settings.enabled) {
             this.availableImageHosts = [];
             this.availableWatermarkStyles = [];
-            this.pushImageHostState();
+            void this.pushImageHostState(settings);
             this.updatePreview();
             return;
         }
@@ -469,7 +502,7 @@ class BlogView{
             this.fetchAvailableImageHosts(settings.apiUrl, settings.token),
             this.fetchAvailableWatermarkStyles(settings.apiUrl, settings.token)
         ]);
-        if (this.isDisposed) {
+        if (this.isDisposed || revision !== this.imageHostResourcesRevision) {
             return;
         }
 
@@ -489,7 +522,7 @@ class BlogView{
             vscode.window.showWarningMessage(`水印样式服务不可用：${errorMessage}`);
         }
 
-        this.pushImageHostState();
+        void this.pushImageHostState(settings);
         this.updatePreview();
     }
 
@@ -1115,7 +1148,7 @@ class BlogView{
     persistSelectedImageHost(hostId: string) {
         this.selectedImageHostId = hostId;
         void this.context.workspaceState.update(SELECTED_IMAGE_HOST_STORAGE_KEY, hostId);
-        this.pushImageHostState();
+        void this.pushImageHostState();
     }
 
     persistSelectedWatermarkStyle(styleId: string) {
@@ -1124,7 +1157,7 @@ class BlogView{
             const message = error instanceof Error ? error.message : String(error);
             vscode.window.showErrorMessage(`保存水印选择失败：${message}`);
         });
-        this.pushImageHostState();
+        void this.pushImageHostState();
     }
 
     async rasterizeSvg(source: Buffer, format: SvgRasterFormat): Promise<Buffer> {
@@ -1195,10 +1228,17 @@ class BlogView{
         const activeWatermarkStyleId = this.availableWatermarkStyles.some((style) => style.id === watermarkStyleId)
             ? watermarkStyleId
             : "";
-        const settings = this.getImageHostSettings();
+        let settings: Awaited<ReturnType<BlogView["getImageHostSettings"]>>;
+        try {
+            settings = await this.getImageHostSettings();
+        } catch {
+            this.showMessage("读取图床令牌失败，请检查 VS Code 安全存储", "error");
+            this.view.webview.postMessage({ command: "uploading", data: false, success: false });
+            return;
+        }
 
         if (!settings.enabled) {
-            this.showMessage("请先配置 mdbp.imageHost.apiUrl 和 mdbp.imageHost.token", "warning");
+            this.showMessage("请先配置 mdbp.imageHost.apiUrl，并使用“设置图床令牌”命令保存令牌", "warning");
             this.view.webview.postMessage({ command: "uploading", data: false, success: false });
             return;
         }
@@ -1351,9 +1391,15 @@ class BlogView{
     }
 
     async publishWxDraft(renderedHtml: string) {
-        const settings = this.getImageHostSettings();
+        let settings: Awaited<ReturnType<BlogView["getImageHostSettings"]>>;
+        try {
+            settings = await this.getImageHostSettings();
+        } catch {
+            this.showMessage("读取图床令牌失败，请检查 VS Code 安全存储", "error");
+            return;
+        }
         if (!settings.enabled) {
-            this.showMessage("请先配置 mdbp.imageHost.apiUrl 和 mdbp.imageHost.token", "warning");
+            this.showMessage("请先配置 mdbp.imageHost.apiUrl，并使用“设置图床令牌”命令保存令牌", "warning");
             return;
         }
         if (!this.selectedImageHostId) {

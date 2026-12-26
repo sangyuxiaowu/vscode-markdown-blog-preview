@@ -54,7 +54,7 @@ suite("Preview controls", () => {
 });
 
 suite("Preview image host state", () => {
-    test("retains the saved watermark until its styles are available", () => {
+    test("retains the saved watermark until its styles are available", async () => {
         const messages: Array<{ data: { selectedWatermarkStyleId: string } }> = [];
         const updates: Array<[string, string]> = [];
         const preview: BlogView = Object.create(BlogView.prototype);
@@ -104,16 +104,17 @@ suite("Preview image host state", () => {
             });
         });
 
-        preview.pushImageHostState();
+        await preview.pushImageHostState();
         assert.strictEqual(preview.selectedWatermarkStyleId, "watermark");
         assert.strictEqual(messages[messages.length - 1]?.data.selectedWatermarkStyleId, "");
         assert.deepStrictEqual(updates, []);
 
         preview.availableWatermarkStyles = [{ id: "watermark", name: "Watermark" }];
-        preview.pushImageHostState();
+        await preview.pushImageHostState();
         assert.strictEqual(messages[messages.length - 1]?.data.selectedWatermarkStyleId, "watermark");
 
         preview.persistSelectedWatermarkStyle("");
+        await preview.pushImageHostState();
         assert.deepStrictEqual(updates, [["mdbp.selectedWatermarkStyleId", ""]]);
         assert.strictEqual(messages[messages.length - 1]?.data.selectedWatermarkStyleId, "");
     });

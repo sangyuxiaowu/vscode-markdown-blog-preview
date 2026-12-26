@@ -36,7 +36,9 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onCommand:mdbp.showView"
+    "onCommand:mdbp.showView",
+    "onCommand:mdbp.setImageHostToken",
+    "onCommand:mdbp.clearImageHostToken"
   ],
   "contributes": {
     "commands": [
@@ -48,6 +50,14 @@
           "light": "./icon/markdown-preview-blog-theme-light.svg",
           "dark": "./icon/markdown-preview-blog-theme-dark.svg"
         }
+      },
+      {
+        "command": "mdbp.setImageHostToken",
+        "title": "Markdown Blog Preview: 设置图床令牌"
+      },
+      {
+        "command": "mdbp.clearImageHostToken",
+        "title": "Markdown Blog Preview: 删除图床令牌"
       }
     ],
     "menus": {
@@ -101,7 +111,8 @@
           "order": 11,
           "type": "string",
           "default": "",
-          "markdownDescription": "图床服务 token，用于签名请求。"
+          "markdownDescription": "旧版明文令牌配置，仅用于兼容。建议使用“Markdown Blog Preview: 设置图床令牌”命令保存到 VS Code 安全存储。",
+          "deprecationMessage": "建议使用“Markdown Blog Preview: 设置图床令牌”命令，并删除此明文配置。"
         }
       }
     }

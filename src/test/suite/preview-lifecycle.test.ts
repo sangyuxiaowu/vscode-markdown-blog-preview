@@ -29,6 +29,11 @@ suite("Preview lifecycle", () => {
         const conversionTimer = setTimeout(() => {}, 5000);
         Object.assign(preview, {
             view: panel,
+            context: { secrets: { onDidChange: (_listener: unknown, _thisArg: unknown, disposables: vscode.Disposable[]) => {
+                const disposable = { dispose() {} };
+                disposables.push(disposable);
+                return disposable;
+            } } },
             isDisposed: false,
             disposables: [],
             pendingSvgConversions: new Map([["pending", {

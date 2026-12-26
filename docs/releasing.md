@@ -15,3 +15,5 @@ git push origin v1.8.0
 ```
 
 工作流仅接受 `v主版本.次版本.修订版本` 的正式版本标签，并检查两个版本文件。随后使用 Node.js 24 安装锁定依赖，测试最新 VS Code，打包并发布同一个 VSIX 到 Marketplace 和 GitHub Release。任一步骤失败会停止后续发布；Marketplace 已成功但 GitHub Release 失败时，可在 Actions 中仅重试失败的作业。发布说明由 GitHub 自动生成。
+
+开发和发布使用 Node.js 24。`tsc` 使用 TypeScript 7，`typescript` 别名保留 TypeScript 6 API 供 ESLint 和 `ts-loader` 使用；升级这些工具时需检查两套版本的兼容性。

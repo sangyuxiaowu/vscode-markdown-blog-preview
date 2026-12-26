@@ -4,6 +4,7 @@ import * as fs from "fs";
 import { createHash, randomBytes } from "crypto";
 import { isDeepStrictEqual } from "util";
 import * as YAML from "yaml";
+import { parseFragment, DefaultTreeAdapterMap } from "parse5";
 const hljs = require("highlight.js/lib/core");
 const bash = require("highlight.js/lib/languages/bash");
 const c = require("highlight.js/lib/languages/c");
@@ -83,6 +84,12 @@ interface PendingSvgConversion {
 interface ParsedFrontMatter {
     frontMatter: Record<string, unknown>;
     body: string;
+}
+
+interface RenderedImage {
+    source: string;
+    start: number;
+    end: number;
 }
 
 interface ImageHostApiErrorPayload {
@@ -308,97 +315,68 @@ class BlogView{
         const parsedContent = this.parseMarkdownWithFrontMatter(previewDocument.getText());
         const imageHostData = this.getImageHostData(parsedContent.frontMatter, this.selectedImageHostId);
 
-        let data = parsedContent.body;
+        let data = this.renderMarkdown(parsedContent.body);
+        const images = this.findRenderedImages(data);
+        for (const image of images.reverse()) {
+            const srcValue = image.source.trim();
+            if (!this.isLocalImagePath(srcValue)) {
+                continue;
+            }
 
-        // 转换 md 为 html
-        const showdown = require("showdown");
-        const converter = new showdown.Converter({
-            ghCompatibleHeaderId: true,
-            simpleLineBreaks: true,
-            strikethrough: true,
-            tables: true,
-            tasklists: true
-        });
-        data = converter.makeHtml(data);
-
-        // 这里的  data 是 html, 判断 data 中的 img 是否是本地的图片，
-        // 如果是本地的图片，就把使用 `vscode` API 的 `asWebviewUri` 方法将本地文件转换为 `vscode-resource` URI。
-        // 1. 先找到所有的 img 标签
-        // 2. 判断是否是本地文件
-        // 3. 如果是本地文件，就转换为 vscode-resource URI
-        // 4. 替换原来的 src
-
-        const imgReg = /<img.*?(?:>|\/>)/gi;
-        const srcReg = /src=[\'\"]?([^\'\"]*)[\'\"]?/i;
-        const imgArr = data.match(imgReg);
-        if (imgArr) {
-            for (let i = 0; i < imgArr.length; i++) {
-                const src = imgArr[i].match(srcReg);
-                if (src && src[1]) {
-                    const srcValue = src[1].trim();
-                    const skipConvertPathPattern = /^(https?|ftp|data|vscode-resource|vscode-webview-resource):/i;
-                    if (skipConvertPathPattern.test(srcValue)) {
-                        continue;
+            const normalizedSrc = this.normalizeLocalKey(srcValue);
+            const isSvg = this.isSvgPath(normalizedSrc);
+            if (this.svgImageMode === "inline" && isSvg) {
+                const svgUri = this.resolveLocalImagePath(srcValue, previewDocument.fileName);
+                if (!svgUri) {
+                    continue;
+                }
+                try {
+                    const encoded = fs.readFileSync(svgUri.fsPath).toString("base64");
+                    this.svgReadErrors.delete(svgUri.fsPath);
+                    data = data.slice(0, image.start) + `data-mdbp-inline-svg="${encoded}"` + data.slice(image.end);
+                } catch (error) {
+                    if (!this.svgReadErrors.has(svgUri.fsPath)) {
+                        this.svgReadErrors.add(svgUri.fsPath);
+                        const detail = error instanceof Error ? error.message : String(error);
+                        vscode.window.showWarningMessage(`SVG 内嵌失败（${srcValue}）：${detail}`);
                     }
-
-                    const normalizedSrc = this.normalizeLocalKey(srcValue);
-                    const isSvg = this.isSvgPath(normalizedSrc);
-                    if (this.svgImageMode === "inline" && isSvg) {
-                        const svgUri = this.resolveLocalImagePath(srcValue, previewDocument.fileName);
-                        if (!svgUri) {
-                            continue;
-                        }
+                }
+                continue;
+            }
+            const hostedInfo = imageHostData.images[normalizedSrc];
+            let useHostedImage = Boolean(hostedInfo?.imageUrl);
+            if (isSvg && hostedInfo) {
+                let sourceHash: string | undefined;
+                if ((this.svgImageMode === "png" || this.svgImageMode === "jpg") &&
+                    hostedInfo.svgConversion?.format === this.svgImageMode) {
+                    const svgUri = this.resolveLocalImagePath(srcValue, previewDocument.fileName);
+                    if (svgUri) {
                         try {
-                            const encoded = fs.readFileSync(svgUri.fsPath).toString("base64");
+                            sourceHash = createHash("sha256").update(fs.readFileSync(svgUri.fsPath)).digest("hex");
                             this.svgReadErrors.delete(svgUri.fsPath);
-                            data = data.replace(imgArr[i], imgArr[i].replace(src[0], `data-mdbp-inline-svg="${encoded}"`));
                         } catch (error) {
                             if (!this.svgReadErrors.has(svgUri.fsPath)) {
                                 this.svgReadErrors.add(svgUri.fsPath);
                                 const detail = error instanceof Error ? error.message : String(error);
-                                vscode.window.showWarningMessage(`SVG 内嵌失败（${srcValue}）：${detail}`);
+                                vscode.window.showWarningMessage(`读取 SVG 失败（${srcValue}）：${detail}`);
                             }
                         }
-                        continue;
                     }
-                    const hostedInfo = imageHostData.images[normalizedSrc];
-                    let useHostedImage = Boolean(hostedInfo?.imageUrl);
-                    if (isSvg && hostedInfo) {
-                        let sourceHash: string | undefined;
-                        if ((this.svgImageMode === "png" || this.svgImageMode === "jpg") &&
-                            hostedInfo.svgConversion?.format === this.svgImageMode) {
-                            const svgUri = this.resolveLocalImagePath(srcValue, previewDocument.fileName);
-                            if (svgUri) {
-                                try {
-                                    sourceHash = createHash("sha256").update(fs.readFileSync(svgUri.fsPath)).digest("hex");
-                                    this.svgReadErrors.delete(svgUri.fsPath);
-                                } catch (error) {
-                                    if (!this.svgReadErrors.has(svgUri.fsPath)) {
-                                        this.svgReadErrors.add(svgUri.fsPath);
-                                        const detail = error instanceof Error ? error.message : String(error);
-                                        vscode.window.showWarningMessage(`读取 SVG 失败（${srcValue}）：${detail}`);
-                                    }
-                                }
-                            }
-                        }
-                        useHostedImage = this.isSvgMappingCurrent(hostedInfo, this.svgImageMode, sourceHash);
-                    }
-                    if (useHostedImage && hostedInfo) {
-                        const replacedHostedTag = imgArr[i].replace(src[1], hostedInfo.imageUrl);
-                        data = data.replace(imgArr[i], replacedHostedTag);
-                        continue;
-                    }
-
-                    const imgUri = this.resolveLocalImagePath(srcValue, previewDocument.fileName);
-                    if (!imgUri) {
-                        continue;
-                    }
-
-                    const vsImgUri = this.view.webview.asWebviewUri(imgUri);
-                    const replacedTag = imgArr[i].replace(src[1], vsImgUri.toString());
-                    data = data.replace(imgArr[i], replacedTag);
                 }
+                useHostedImage = this.isSvgMappingCurrent(hostedInfo, this.svgImageMode, sourceHash);
             }
+            if (useHostedImage && hostedInfo) {
+                data = this.replaceImageSource(data, image, hostedInfo.imageUrl);
+                continue;
+            }
+
+            const imgUri = this.resolveLocalImagePath(srcValue, previewDocument.fileName);
+            if (!imgUri) {
+                continue;
+            }
+
+            const vsImgUri = this.view.webview.asWebviewUri(imgUri);
+            data = this.replaceImageSource(data, image, vsImgUri.toString());
         }
 
         if (this.selectedCodeThemeId !== "default") {
@@ -1658,39 +1636,54 @@ class BlogView{
         return nextFrontMatter;
     }
 
+    renderMarkdown(markdown: string): string {
+        const showdown = require("showdown");
+        const converter = new showdown.Converter({
+            ghCompatibleHeaderId: true,
+            simpleLineBreaks: true,
+            strikethrough: true,
+            tables: true,
+            tasklists: true
+        });
+        return converter.makeHtml(markdown);
+    }
+
+    findRenderedImages(html: string): RenderedImage[] {
+        const images: RenderedImage[] = [];
+        const root = parseFragment(html, { sourceCodeLocationInfo: true });
+        const visit = (node: DefaultTreeAdapterMap["node"]) => {
+            if ("tagName" in node && node.tagName === "img") {
+                const src = node.attrs.find((attribute) => attribute.name === "src");
+                const location = node.sourceCodeLocation?.attrs?.src;
+                if (src && location) {
+                    images.push({ source: src.value, start: location.startOffset, end: location.endOffset });
+                }
+            }
+            if ("childNodes" in node) {
+                node.childNodes.forEach(visit);
+            }
+        };
+        visit(root);
+        return images;
+    }
+
+    replaceImageSource(html: string, image: RenderedImage, source: string): string {
+        const escaped = source.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+        return `${html.slice(0, image.start)}src="${escaped}"${html.slice(image.end)}`;
+    }
+
     extractLocalImageKeysFromMarkdown(markdownBody: string): Set<string> {
-        const localPaths = new Set<string>();
-        const markdownImageRegex = /!\[[^\]]*\]\(([^)]+)\)/g;
-        const htmlImgRegex = /<img[^>]*src=["']([^"']+)["'][^>]*>/gi;
-
-        let markdownMatch: RegExpExecArray | null;
-        while ((markdownMatch = markdownImageRegex.exec(markdownBody)) !== null) {
-            const rawTarget = markdownMatch[1].trim();
-            const closingBracket = rawTarget.startsWith("<") ? rawTarget.indexOf(">") : -1;
-            const cleanedTarget = (closingBracket > 0
-                ? rawTarget.slice(1, closingBracket)
-                : rawTarget.split(/\s+/)[0]).trim();
-            if (this.isLocalImagePath(cleanedTarget)) {
-                localPaths.add(this.normalizeLocalKey(cleanedTarget));
-            }
-        }
-
-        let htmlMatch: RegExpExecArray | null;
-        while ((htmlMatch = htmlImgRegex.exec(markdownBody)) !== null) {
-            const rawSrc = htmlMatch[1].trim();
-            if (this.isLocalImagePath(rawSrc)) {
-                localPaths.add(this.normalizeLocalKey(rawSrc));
-            }
-        }
-
-        return localPaths;
+        return new Set(this.findRenderedImages(this.renderMarkdown(markdownBody))
+            .map((image) => image.source.trim())
+            .filter((source) => this.isLocalImagePath(source))
+            .map((source) => this.normalizeLocalKey(source)));
     }
 
     isLocalImagePath(imagePath: string): boolean {
         if (!imagePath) {
             return false;
         }
-        return !/^(https?|ftp|data|vscode-resource|vscode-webview-resource):/i.test(imagePath);
+        return !/^(?:(?:https?|ftp|data|vscode-resource|vscode-webview-resource):|\/\/)/i.test(imagePath);
     }
 
     isSvgPath(imagePath: string): boolean {
